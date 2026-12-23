@@ -2,20 +2,29 @@
 // S is the whole saved game. Keys starting with _ are rebuilt on load and never saved.
 (function(root){
 const D=typeof require!='undefined'?require('./data.js'):{ITEMS,CATS,costAt,statAt,total,hasLevels};
-const I=D.ITEMS,W=64,C=32,R=29,DAY=10,NIGHT=5,LEN=DAY+NIGHT,YEAR=200,SAVE_V=1;
-const RES={s:'Stone',i:'Iron ore',c:'Copper ore',a:'Sand',k:'Coal',l:'Aluminum ore',q:'Quartz',w:'Ice'};
-const PARTS=['Brick','Iron bar','Copper bar','Glass','Plate','Gear','Wire','Chip','Battery','Motor','Frame','Steel bar','Bearing','Aluminum bar','Pipe','Pump','Water tank','Wafer','Circuit board'];
-const BUILD=['Workbench','Sun forge','Solar panel','Miner','Warehouse','Battery warehouse','Charging station','Robot bay','Workshop','Smelter','Ice cutter','Water maker'];
-const TOOLS=['Hand drill','Hand cart','Sonar'],BAY=['Hauler','Scout','Cart','Worker body'],TOOLKEY={'Hand drill':'drill','Hand cart':'cart',Sonar:'sonar'};
+const I=D.ITEMS,W=64,C=32,R=29,YEAR=200,SAVE_V=1;
+const RES={s:'Stone',i:'Iron ore',c:'Copper ore',a:'Sand',k:'Coal',l:'Aluminum ore',q:'Quartz',w:'Ice',t:'Titanium ore'};
+const PARTS=['Brick','Iron bar','Copper bar','Glass','Plate','Gear','Wire','Chip','Battery','Motor','Frame','Steel bar','Bearing','Aluminum bar','Pipe','Pump','Water tank','Wafer','Circuit board','Oxygen tank','Sensor','Titanium bar'];
+const BUILD=['Workbench','Sun forge','Solar panel','Miner','Warehouse','Battery warehouse','Charging station','Robot bay','Workshop','Smelter','Ice cutter','Water maker','Lander'];
+const TOOLS=['Hand drill','Hand cart','Sonar'],BAY=['Hauler','Scout','Cart','Worker body','Moon body'],TOOLKEY={'Hand drill':'drill','Hand cart':'cart',Sonar:'sonar'};
 const STAGE=[...Object.values(RES),...PARTS,...TOOLS,...BUILD,...BAY];
-const OWN={Miner:6,'Robot bay':6,'Charging station':6,Workshop:6,Smelter:6,'Ice cutter':6,'Water maker':12}; // each machine's own small battery
+const OWN={Miner:6,'Robot bay':6,'Charging station':6,Workshop:6,Smelter:6,'Ice cutter':6,'Water maker':12,Lander:20}; // each machine's own small battery
 const HUB=['Solar panel','Battery warehouse'],POWERED=[...HUB,...Object.keys(OWN)];
 const REPAIR=[['Motor',1],['Gear',2],['Wire',4]]; // what the first wreck needs to run again
 const LOOT=[[['Chip',3]],[['Motor',2]],[['Battery',3]],[['Frame',2],['Plate',2]]];
 // things you have to learn about first, no matter what materials you have found
-const GATE={Workshop:S=>!!S.had.knowShop,Scout:S=>!!S.had.heard,Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far};
+const GATE={Workshop:S=>!!S.had.knowShop,Scout:S=>!!S.had.heard,Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far,'Moon body':S=>!!S.had.moon,Lander:S=>S.goal>=35||!!S.had.Lander};
 // Studying one kind of machine opens levels 4 to 6 for all of that kind. It takes a workshop with power.
-const STUDY=[['Steel bar',4],['Chip',2]],STUDYMIN=2,HOT=['Sun forge','Smelter'];
+const STUDY=[['Steel bar',4],['Chip',2]],STUDY2=[['Titanium bar',4],['Circuit board',2]],STUDYMIN=2,HOT=['Sun forge','Smelter'];
+// ---- places. S always holds one place in full: the one you're looking at. The others wait in S.away and take turns being
+// loaded so every place keeps running. S.p.on is where your body is. H is how high each tile is (0 pit to 4 peak, 2 is flat);
+// your first planet has none, so it's all flat. U is what lies under a tile once the top is dug out.
+const PLACES={home:{name:'Your planet',here:'your planet',R:29,day:10,night:5},moon:{name:'The moon',here:'the moon',R:19,day:12,night:8}};
+const LOCAL=['T','A','A0','H','U','see','wear','scan','deep','water','far','b','r','st','q','plans','pr','wasNight','warned','o0','_nets','_cab','_used','_f','_onHands','_onWorkbench','_onSun forge','_onSmelter','_wantSmelter'];
+const place0=S=>PLACES[S.at||'home'],rad=S=>place0(S).R,here=S=>(S.p.on||'home')==(S.at||'home');
+function visit(S,to){if(to==S.at||!S.away[to])return;const a={},b=S.away[to];for(const k of LOCAL){a[k]=S[k];S[k]=b[k]}delete S.away[to];S.away[S.at]=a;S.at=to}
+const anyB=(S,f)=>S.b.find(f)||Object.values(S.away).map(a=>a.b.find(f)).find(Boolean);
+const high=(S,x,y)=>S.H?S.H[(y|0)*W+(x|0)]??2:2;
 const kind=o=>o.k||(o.s?'Scout':o.c?'Cart':'Hauler');
 const memo={};
 const stat=(n,l,k)=>{const id=n+l+k;return id in memo?memo[id]:memo[id]=(D.statAt(n,l).find(x=>x[0]==k)||[0,0])[1]};
@@ -30,18 +39,21 @@ function newGame(seed){
  const blob=(ch,x,y,n,amt)=>{let put=0,guard=0;const f=[[x,y]];while(put<n&&f.length&&guard++<900){const[i,j]=f.splice(r()*Math.min(f.length,5)|0,1)[0],k=j*W+i;if(i<1||j<1||i>W-2||j>W-2||T[k]!='.'||Math.hypot(i-C,j-C)<2.5||Math.hypot(i-C,j-C)>R-1)continue;T[k]=ch;A[k]=Math.round(amt*(.8+r()*.4));put++;f.push([i+1,j],[i-1,j],[i,j+1],[i,j-1])}};
  blob('s',C-4,C-3,11,80);blob('i',C+6,C-3,14,100);blob('c',C-6,C+4,12,90);blob('a',C+3,C+6,11,80);blob('k',C+10,C+5,9,80);
  const kinds='iiiccssaakk';for(let n=0;n<34;n++){const a=r()*6.283,d=12+r()*16;blob(kinds[n%kinds.length],Math.round(C+Math.cos(a)*d),Math.round(C+Math.sin(a)*d),8+(r()*10|0),Math.round(100+d*3))}
- const S={v:SAVE_V,seed,t:0,T:T.join(''),A,A0:[...A],see:Array(W*W).fill(0),wear:{},scan:{},deep:null,know:{},study:null,gd:{},water:{},far:0,
-  p:{x:C+.5,y:C+2.2,ch:60,body:'First body',bag:{},job:null,dark:false,drill:false,cart:false,sonar:false,dig:0},
+ const S={v:SAVE_V,seed,t:0,T:T.join(''),A,A0:[...A],see:Array(W*W).fill(0),wear:{},scan:{},deep:null,know:{},study:null,gd:{},water:{},far:0,at:'home',away:{},fly:null,
+  p:{x:C+.5,y:C+2.2,ch:60,body:'First body',bag:{},job:null,dark:false,drill:false,cart:false,sonar:false,dig:0,on:'home'},
   b:[{id:1,k:'Pile',x:C,y:C,l:1}],r:[],nid:2,st:{},q:[],plans:[],pr:{},found:{},had:{},reveal:{},goal:0,
   stat:{dug:0,made:0,power:0,outages:0,hauled:0,steps:0,seam:0,steel:0,ice:0,lake:0},year:{dug:0,power:0,found:0,outages:0},reports:[],done:false,wasNight:false,warned:-1,o0:0};
  look(S,S.p.x,S.p.y,9);return S}
 
 function look(S,x,y,rad){for(let j=Math.floor(y-rad);j<=y+rad;j++)for(let i=Math.floor(x-rad);i<=x+rad;i++)if(i>=0&&j>=0&&i<W&&j<W&&Math.hypot(i+.5-x,j+.5-y)<=rad)S.see[j*W+i]=1}
-const ev=(S,k,m,x)=>{(S._ev=S._ev||[]).push({k,m,...x})};
+// news from a place you aren't looking at says where it's from, and leaves out the small stuff
+const QUIET=['made','scoop','drop','hole','night','day','sleep'];
+const ev=(S,k,m,x)=>{if(S._view&&S._view!=S.at){if(QUIET.includes(k)||!m)return;m=(S.at=='moon'?'On the moon: ':'Back home: ')+m}(S._ev=S._ev||[]).push({k,m,...x})};
 // 1 in full sun, 0 at night. The shadow takes about half a minute to cross the planet.
-const sun=(S,x=C)=>{const t=S.t%LEN-(x/W-.5)*.6,up=S.t<1?1:clamp((t+.2)/.4),dn=clamp((DAY+.2-t)/.4),nx=clamp((t-LEN+.2)/.4);return Math.max(Math.min(up,dn),nx)};
-const isDay=S=>S.t%LEN<DAY;
-const untilFlip=S=>{const t=S.t%LEN;return t<DAY?DAY-t:LEN-t};
+const sun=(S,x=C,h=2)=>{const{day,night}=place0(S),len=day+night,up2=(h-2)*.5,t=S.t%len-(x/W-.5)*.6,up=S.t<1?1:clamp((t+.2+up2)/.4),dn=clamp((day+.2+up2-t)/.4),nx=clamp((t-len+.2+up2)/.4);return Math.max(Math.min(up,dn),nx)};
+const sunOn=(S,o)=>sun(S,o.x,high(S,o.x,o.y)); // high ground sees the sun sooner and keeps it longer
+const isDay=(S,at=S.at)=>{const{day,night}=PLACES[at||'home'];return S.t%(day+night)<day};
+const untilFlip=S=>{const{day,night}=place0(S),t=S.t%(day+night);return t<day?day-t:day+night-t};
 
 // ---- storage and crafting
 const cap=S=>S.b.reduce((a,b)=>a+(b.k=='Pile'?100:b.k=='Warehouse'?Math.round(stat('Warehouse',b.l,'Holds')/2):0),0);
@@ -50,9 +62,9 @@ function find(S,n){if(!S.found[n]){S.found[n]=1;S.year.found++;if(I[n]&&I[n].cat
 const add=(S,n,q)=>{S.st[n]=has(S,n)+q;if(q>0)find(S,n)};
 const rawOf={};const raws=n=>rawOf[n]=rawOf[n]||D.total([[n,1]]).raw.map(x=>x[0]);
 const known=(S,n)=>GATE[n]&&!GATE[n](S)?false:!!(S.found[n]||I[n].rec.length&&raws(n).every(a=>S.found[a])&&(I[n].at=='Hands'||S.had[I[n].at]||I[n].at=='Workshop'&&S.had.shop));
-const planCost=p=>p.st?STUDY:p.fix?REPAIR:p.up?D.costAt(p.n,p.up):I[p.n].rec;
+const planCost=p=>p.st?(p.st>1?STUDY2:STUDY):p.fix?REPAIR:p.up?D.costAt(p.n,p.up):I[p.n].rec;
 // what you will have once everything in line is made, minus what your plans will use
-function virt(S){const v={...S.st};for(const o of[S.p,...S.r])for(const n in o.bag)v[n]=(v[n]||0)+o.bag[n];
+function virt(S){const v={...S.st};for(const o of here(S)?[S.p,...S.r]:S.r)for(const n in o.bag)v[n]=(v[n]||0)+o.bag[n];
  S.q.forEach(({n,c})=>{v[n]=(v[n]||0)+c*I[n].makes;I[n].rec.forEach(([a,q])=>v[a]=(v[a]||0)-q*c)});S.plans.forEach(p=>planCost(p).forEach(([a,q])=>v[a]=(v[a]||0)-q));return v}
 const missing=S=>{const v=virt(S);return Object.values(RES).filter(n=>v[n]<0).map(n=>[n,-v[n]])};
 function req(v,n,q,add){v[n]=v[n]||0;const short=q-v[n];v[n]-=q;if(short<=0||!I[n].rec.length)return;const c=Math.ceil(short/I[n].makes);v[n]+=c*I[n].makes;I[n].rec.forEach(([a,k])=>req(v,a,k*c,add));if(add)add(n,c)}
@@ -66,11 +78,11 @@ const pay=(S,c)=>c.forEach(([a,q])=>S.st[a]-=q);
 const make=(S,n,c=1)=>order(S,[[n,c+Math.max(0,virt(S)[n]||0)]]);
 function plan(S,n,up,id){if(up&&S.plans.some(x=>x.id==id))return;const p={n,...(up?{up,id}:{})};order(S,planCost(p));S.plans.push(p)}
 function planFix(S){if(S.plans.some(p=>p.fix))return;const p={n:'Workshop',fix:1};order(S,REPAIR);S.plans.push(p)}
-function planStudy(S,n){if(S.plans.some(p=>p.st))return;const p={n,st:1};order(S,STUDY);S.plans.push(p)}
+function planStudy(S,n){if(S.plans.some(p=>p.st))return;const p={n,st:(S.know[n]||0)+1};order(S,planCost(p));S.plans.push(p)}
 const unplan=(S,i)=>{S.plans.splice(i,1)};
 const planReady=(S,p)=>canPay(S,planCost(p));
 function craft(S,dt){for(const at of ['Hands','Workbench','Sun forge','Smelter']){let rate=0;
-  if(at=='Hands')rate=S.p.dark?0:30;else S.b.forEach(b=>{if(b.k==at)rate+=at=='Smelter'?(b.dead||!(b.ch>0)?0:stat(at,b.l,'Melts')):at=='Sun forge'?(sun(S,b.x)>.5?stat(at,b.l,'Melts'):0):stat(at,b.l,'Makes')});
+  if(at=='Hands')rate=S.p.dark||S.fly&&S.fly.crew||!here(S)?0:30;else S.b.forEach(b=>{if(b.k==at)rate+=at=='Smelter'?(b.dead||!(b.ch>0)?0:stat(at,b.l,'Melts')):at=='Sun forge'?(sunOn(S,b)>.5?stat(at,b.l,'Melts'):0):stat(at,b.l,'Makes')});
   // the smelter makes steel first, then helps with anything the sun forge would do, so nights aren't wasted
   const ready=w=>S.q.find(e=>I[e.n].at==w&&canPay(S,I[e.n].rec)),pick=()=>ready(at)||(at=='Smelter'?ready('Sun forge'):undefined);let e=pick();if(at=='Smelter')S._wantSmelter=!!e;S['_on'+at]=!!(e&&rate);if(!e||!rate){S.pr[at]=0;continue}
   S.pr[at]=(S.pr[at]||0)+rate*dt;while(S.pr[at]>=1&&e){S.pr[at]--;pay(S,I[e.n].rec);add(S,e.n,I[e.n].makes);S.stat.made+=I[e.n].makes;if(e.n=='Steel bar')S.stat.steel++;if(--e.c<=0)S.q.splice(S.q.indexOf(e),1);else if(e.w>e.c)e.w=e.c;ev(S,'made');e=pick()}}}
@@ -86,41 +98,44 @@ const netOf=(S,b)=>nets(S).find(n=>n.b.includes(b));
 const stored=n=>n.b.reduce((a,b)=>a+(HUB.includes(b.k)?b.ch||0:0),0);
 const room=n=>n.b.reduce((a,b)=>a+(HUB.includes(b.k)?holds(b):0),0);
 function drain(n,q){let got=0;for(const b of n.b)if(HUB.includes(b.k)&&got<q){const k=Math.min(b.ch||0,q-got);b.ch-=k;got+=k}return got}
-function power(S,dt){for(const n of nets(S)){let gen=0;n.b.forEach(b=>{if(b.k=='Solar panel')gen+=stat(b.k,b.l,'Makes')*sun(S,b.x)*dt});S.stat.power+=gen;S.year.power+=gen;
+function power(S,dt){for(const n of nets(S)){let gen=0;n.b.forEach(b=>{if(b.k=='Solar panel')gen+=stat(b.k,b.l,'Makes')*sunOn(S,b)*dt});S.stat.power+=gen;S.year.power+=gen;
   let out=0,pool=gen;for(const b of n.b)if(OWN[b.k]){const w=Math.min(OWN[b.k]-(b.ch||0),40*dt);if(w<=0)continue;const a=Math.min(pool,w);pool-=a;const c=drain(n,w-a);b.ch=(b.ch||0)+a+c;out+=a+c}
   for(const b of n.b)if(HUB.includes(b.k)&&pool>0){const k=Math.min(pool,holds(b)-(b.ch||0));b.ch=(b.ch||0)+k;pool-=k}
   const e=n.new?1:1-Math.exp(-dt*6);n.new=0;n.in+=(gen/dt-n.in)*e;n.out+=(out/dt-n.out)*e}}
 const uses=b=>digs(b)?dst(b,'Uses'):b.k=='Robot bay'?(b.job?5:0):['Workshop','Smelter','Water maker'].includes(b.k)?stat(b.k,b.l,'Uses'):0;
-const baySpeed=l=>[1,1,1.3,1.6,2.2,2.8,3.5][l]; // a better robot bay builds faster
+const baySpeed=l=>[1,1,1.3,1.6,2.2,2.8,3.5,5,6.5,8][l]; // a better robot bay builds faster
 const burn=S=>S.b.reduce((a,b)=>a+(b.on?uses(b):0),0)+S.r.filter(r=>r.ch>0&&(r.from||r.tgt||r.act=='walk')).length;
-function outlook(S){let left=0,makes=0;nets(S).forEach(n=>{left+=stored(n);n.b.forEach(b=>{if(OWN[b.k])left+=b.ch||0;if(b.k=="Solar panel")makes+=stat(b.k,b.l,'Makes')*sun(S,b.x)})});const u=burn(S);return{left,makes,uses:u,lasts:u>0?left/u:Infinity}}
+function outlook(S){let left=0,makes=0;nets(S).forEach(n=>{left+=stored(n);n.b.forEach(b=>{if(OWN[b.k])left+=b.ch||0;if(b.k=="Solar panel")makes+=stat(b.k,b.l,'Makes')*sunOn(S,b)})});const u=burn(S);return{left,makes,uses:u,lasts:u>0?left/u:Infinity}}
 
 // ---- buildings
 const at=(S,i,j)=>S.b.find(b=>b.x==i&&b.y==j);
-const oreNear=(S,b,res)=>{const q=dst(b,'Reach'),o=[];for(let j=Math.floor(b.y-q);j<=b.y+q;j++)for(let i=Math.floor(b.x-q);i<=b.x+q;i++){const k=j*W+i;if(i>=0&&j>=0&&i<W&&j<W&&S.A[k]>0&&S.T[k]!='.'&&(S.T[k]=='w')==(b.k=='Ice cutter')&&Math.hypot(i-b.x,j-b.y)<=q+.01&&(!res||RES[S.T[k]]==res))o.push(k)}return o.sort((a,c)=>Math.hypot(a%W-b.x,(a/W|0)-b.y)-Math.hypot(c%W-b.x,(c/W|0)-b.y))};
+const HARD=4; // a miner has to be this good to break titanium
+const oreNear=(S,b,res,any)=>{const q=dst(b,'Reach'),o=[];for(let j=Math.floor(b.y-q);j<=b.y+q;j++)for(let i=Math.floor(b.x-q);i<=b.x+q;i++){const k=j*W+i;if(i>=0&&j>=0&&i<W&&j<W&&S.A[k]>0&&S.T[k]!='.'&&(S.T[k]=='w')==(b.k=='Ice cutter')&&(any||S.T[k]!='t'||b.l>=HARD)&&Math.hypot(i-b.x,j-b.y)<=q+.01&&(!res||RES[S.T[k]]==res))o.push(k)}return o.sort((a,c)=>Math.hypot(a%W-b.x,(a/W|0)-b.y)-Math.hypot(c%W-b.x,(c/W|0)-b.y))};
 const mostNear=(S,b)=>{const c={};oreNear(S,b).forEach(k=>c[RES[S.T[k]]]=(c[RES[S.T[k]]]||0)+S.A[k]);return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
-const canPlace=(S,i,j,n,l=1)=>{const k=j*W+i;if(i<0||j<0||i>=W||j>=W||Math.hypot(i-C,j-C)>R)return"That's off the edge of the planet";if(!S.see[k])return'Too dark to build there. Walk closer first';if(at(S,i,j))return'Something is already there';if(S.water[k])return'That’s a lake now';if(S.T[k]!='.'&&S.A[k]>0)return'Dig that spot out first, or build beside it';if(n=='Warehouse'&&Math.hypot(i-C,j-C)>14)return'Warehouses share with your base, so they have to stand near it';if(digs({k:n})&&!oreNear(S,{k:n,x:i,y:j,l}).length)return n=='Miner'?'Nothing to dig within reach':'No ice within reach. Put it beside a frozen crater';return null};
-function place(S,n,i,j){const e=canPlace(S,i,j,n);if(e)return e;if(!canPay(S,I[n].rec))return'The parts are gone';pay(S,I[n].rec);const pi=S.plans.findIndex(p=>p.n==n&&!p.up&&!p.fix&&!p.st);if(pi>=0)S.plans.splice(pi,1);
- const b={id:S.nid++,k:n,x:i,y:j,l:1,ch:0};if(digs(b)){b.buf=0;b.res=mostNear(S,b)[0]}if(n=='Workshop')b.keep={};const first=!S.had[n];S.b.push(b);S.had[n]=1;find(S,n);S._nets=null;look(S,i,j,5);ev(S,'built',n+' built',{n,first});return null}
+const canPlace=(S,i,j,n,l=1)=>{const k=j*W+i;if(i<0||j<0||i>=W||j>=W||Math.hypot(i-C,j-C)>rad(S))return S.at=='moon'?"That's off the edge of the moon":"That's off the edge of the planet";if(!S.see[k])return'Too dark to build there. Walk closer first';if(at(S,i,j))return'Something is already there';if(S.water[k])return'That’s a lake now';if(S.T[k]!='.'&&S.A[k]>0)return'Dig that spot out first, or build beside it';if(n=='Warehouse'&&Math.hypot(i-C,j-C)>14)return'Warehouses share with your base, so they have to stand near it';if(digs({k:n})&&!oreNear(S,{k:n,x:i,y:j,l},null,true).length)return n=='Miner'?'Nothing to dig within reach':'No ice within reach. Put it beside a frozen crater';if(n=='Lander'&&S.at!='home')return'It has to be built on your first planet';return null};
+function place(S,n,i,j){const e=canPlace(S,i,j,n);if(e)return e;if(n=='Lander'&&anyB(S,b=>b.k=='Lander'))return'You already have a lander';if(!canPay(S,I[n].rec))return'The parts are gone';pay(S,I[n].rec);const pi=S.plans.findIndex(p=>p.n==n&&!p.up&&!p.fix&&!p.st);if(pi>=0)S.plans.splice(pi,1);
+ const b={id:S.nid++,k:n,x:i,y:j,l:1,ch:0};if(digs(b)){b.buf=0;b.res=mostNear(S,b)[0]||'Titanium ore'}if(n=='Lander')b.load={};if(S.at=='moon'&&n=='Solar panel')S.had.moonsun=1;if(n=='Workshop')b.keep={};const first=!S.had[n];S.b.push(b);S.had[n]=1;find(S,n);S._nets=null;look(S,i,j,5);ev(S,'built',n+' built',{n,first});return null}
 // moving costs nothing and keeps the level, battery and routes. The building stays where it was until you set it down.
 const canMove=(S,b,i,j)=>b.k=='Pile'?'Your base has to stay where it is':canPlace(S,i,j,b.k,b.l);
-function move(S,b,i,j){const e=canMove(S,b,i,j);if(e)return e;b.x=i;b.y=j;if(digs(b)){b.empty=false;if(!oreNear(S,b,b.res).length){if(b.buf){add(S,b.res,b.buf);b.buf=0}b.res=mostNear(S,b)[0]}}S._nets=null;look(S,i,j,5);ev(S,'built',b.k+' moved');return null}
+function move(S,b,i,j){const e=canMove(S,b,i,j);if(e)return e;b.x=i;b.y=j;if(digs(b)){b.empty=false;if(!oreNear(S,b,b.res).length){if(b.buf){add(S,b.res,b.buf);b.buf=0}b.res=mostNear(S,b)[0]||'Titanium ore'}}S._nets=null;look(S,i,j,5);ev(S,'built',b.k+' moved');return null}
 // what upgrades ask for has to exist in the game already. Solar panels wait for circuit boards.
-const canStudy=(n,S)=>D.hasLevels(n)&&D.costAt(n,4).every(([a])=>STAGE.includes(a)&&(!S||known(S,a))),topL=(S,n)=>S.know[n]&&canStudy(n)?6:3;
-function startStudy(S,n){if(S.study)return'You’re already studying something';if(!canStudy(n,S)||S.know[n])return'Nothing to learn there';if(!S.b.some(b=>b.k=='Workshop'))return'You need a workshop to study in';if(!canPay(S,STUDY))return'Not enough parts yet';pay(S,STUDY);S.plans=S.plans.filter(p=>!p.st);S.study={n,left:STUDYMIN};return null}
-const studyShop=S=>S.b.find(b=>b.k=='Workshop'&&b.ch>0&&!b.dead);
-function studying(S,dt){if(!S.study)return;const w=studyShop(S);if(!w)return;w.ch=Math.max(0,w.ch-3*dt);S.study.left-=dt;if(S.study.left<=0){const n=S.study.n;S.know[n]=1;S.study=null;ev(S,'find','You understand it now. Every '+n.toLowerCase()+' can go to level 6.')}}
-function upgrade(S,o){const n=kind(o);if(o.l>=topL(S,n))return'That’s as far as it goes for now';const c=D.costAt(n,o.l+1);if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>p.id!=o.id);o.l++;S.had.upgrade=1;if(o.l>3)S.had.l4=1;S._nets=null;ev(S,'built',n+' is now level '+o.l);return null}
+const canStudy=(n,S,t=S&&S.know[n]||0)=>t<2&&D.hasLevels(n)&&D.costAt(n,t*3+4).every(([a])=>STAGE.includes(a)&&(!S||known(S,a))),topL=(S,n)=>3+3*(S.know[n]||0),studyCost=(S,n)=>S.know[n]?STUDY2:STUDY;
+function startStudy(S,n){const c=studyCost(S,n);if(S.study)return'You’re already studying something';if(!canStudy(n,S))return'Nothing to learn there';if(!anyB(S,b=>b.k=='Workshop'))return'You need a workshop to study in';if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>!p.st);S.study={n,left:STUDYMIN};return null}
+const studyShop=S=>anyB(S,b=>b.k=='Workshop'&&b.ch>0&&!b.dead);
+function studying(S,dt){if(!S.study)return;const w=studyShop(S);if(!w)return;w.ch=Math.max(0,w.ch-3*dt);S.study.left-=dt;if(S.study.left<=0){const n=S.study.n;S.know[n]=(S.know[n]||0)+1;S.study=null;ev(S,'find','You understand it now. Every '+n.toLowerCase()+' can go to level '+topL(S,n)+'.')}}
+function upgrade(S,o){const n=kind(o);if(o.l>=topL(S,n))return'That’s as far as it goes for now';const c=D.costAt(n,o.l+1);if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>p.id!=o.id);o.l++;S.had.upgrade=1;if(o.l>3)S.had.l4=1;if(o.l>6)S.had.l7=1;S._nets=null;ev(S,'built',n+' is now level '+o.l);return null}
 function learnShop(S){S.had.knowShop=1;S.plans=S.plans.filter(p=>!p.fix);find(S,'Workshop')}
-function takeDown(S,b){if(!I[b.k]||b.k=='Pile')return;if(b.fixed&&!S.had.knowShop)learnShop(S);I[b.k].rec.forEach(([a,q])=>add(S,a,Math.floor(q/2)));if(b.buf)add(S,b.res,Math.min(b.buf,Math.max(0,cap(S)-has(S,b.res))));S.b=S.b.filter(x=>x!=b);S.r.forEach(r=>{if(r.from==b.id){r.from=0;r.auto=true}});S.plans=S.plans.filter(p=>p.id!=b.id);if(S.p.job&&S.p.job.id==b.id)S.p.job=null;S._nets=null}
+function takeDown(S,b){if(!I[b.k]||b.k=='Pile'||b.k=='Lander'&&(S.at!='home'||S.p.on!='home'))return;if(b.fixed&&!S.had.knowShop)learnShop(S);I[b.k].rec.forEach(([a,q])=>add(S,a,Math.floor(q/2)));if(b.buf)add(S,b.res,Math.min(b.buf,Math.max(0,cap(S)-has(S,b.res))));S.b=S.b.filter(x=>x!=b);S.r.forEach(r=>{if(r.from==b.id){r.from=0;r.auto=true}});S.plans=S.plans.filter(p=>p.id!=b.id);if(S.p.job&&S.p.job.id==b.id)S.p.job=null;S._nets=null}
 function tool(S,n){const c=I[n].rec;if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>p.n!=n);S.p[TOOLKEY[n]]=true;if(n=='Sonar')seams(S);S.had[n]=1;find(S,n);ev(S,'built',n+' made');return null}
-function startBay(S,b,n){if(b.job)return'The bay is already building something';if(!canPay(S,I[n].rec))return'Not enough parts yet';pay(S,I[n].rec);const i=S.plans.findIndex(p=>p.n==n&&!p.up&&!p.st);if(i>=0)S.plans.splice(i,1);b.job={n,left:n=='Worker body'?1.5:.5};return null}
+function startBay(S,b,n){if(b.job)return'The bay is already building something';if(!canPay(S,I[n].rec))return'Not enough parts yet';pay(S,I[n].rec);const i=S.plans.findIndex(p=>p.n==n&&!p.up&&!p.st);if(i>=0)S.plans.splice(i,1);b.job={n,left:n=='Moon body'?2:n=='Worker body'?1.5:.5};return null}
 
-function dig(S,k,q){const g=Math.min(q,S.A[k]);S.A[k]-=g;const n=RES[S.T[k]];if(n=='Ice')S.stat.ice+=g;S.stat.dug+=g;S.year.dug+=g;if(S.deep&&S.deep.some(d=>d.on&&d.on.includes(k)))S.stat.seam+=g;S.reveal[n]=(S.reveal[n]||0)+g;find(S,n);if(S.A[k]<=0)ev(S,'hole');return g}
+function dig(S,k,q){const g=Math.min(q,S.A[k]);S.A[k]-=g;const n=RES[S.T[k]];if(n=='Ice')S.stat.ice+=g;S.stat.dug+=g;S.year.dug+=g;if(S.deep&&S.deep.some(d=>d.on&&d.on.includes(k)))S.stat.seam+=g;S.reveal[n]=(S.reveal[n]||0)+g;find(S,n);if(S.A[k]<=0){ev(S,'hole');if(S.H)sink(S,k)}return g}
+// digging a tile out lowers the ground, and may uncover something harder underneath
+function sink(S,k){S.H[k]=Math.max(0,S.H[k]-1);if(S.U&&S.U[k]&&S.U[k]!='.'){const T=S.T.split('');T[k]=S.U[k];S.T=T.join('');const u=S.U.split('');u[k]='.';S.U=u.join('');S.A[k]=S.A0[k]=180;delete S.scan[k];if(!S.had.under){S.had.under=1;ev(S,'find','There’s something harder under the '+'aluminum. It’s a deeper layer.')}}}
 // What a workshop should make next to keep its shelves full. It never takes what your own orders and plans need,
 // makes the in-between parts itself, and asks the sun forge for bars and glass. b._why says what it waits for.
 function shopWork(S,b){const v=virt(S);let why=null;const say=m=>{why=why||m};
- const live=S.b.some(x=>x.k=='Smelter'&&!x.dead),forge=(n,k)=>{const at=I[n].at.toLowerCase();if(!S.b.some(x=>x.k==I[n].at||x.k=='Smelter')){say('Needs a '+at+' for '+n.toLowerCase()+'s');return}if(!S.q.some(e=>e.n==n)){const l=short(S,[[n,k+Math.max(0,v[n]||0)]]);if(l.length){say('Waiting for '+l.map(x=>x[0].toLowerCase()).join(' and '));return}order(S,[[n,k+Math.max(0,v[n]||0)]]);const q=S.q.find(e=>e.n==n);if(q)q.w=q.c}say(at=='smelter'?live?'Waiting for the smelter':'The smelter has no power':live&&!isDay(S)?'Waiting for the smelter':S.b.some(x=>x.k=='Sun forge'&&sun(S,x.x)>.5)?'Waiting for the sun forge':'Waiting for sunrise. The sun forge has stopped')};
+ const live=S.b.some(x=>x.k=='Smelter'&&!x.dead),forge=(n,k)=>{const at=I[n].at.toLowerCase();if(!S.b.some(x=>x.k==I[n].at||x.k=='Smelter')){say('Needs a '+at+' for '+n.toLowerCase()+'s');return}if(!S.q.some(e=>e.n==n)){const l=short(S,[[n,k+Math.max(0,v[n]||0)]]);if(l.length){say('Waiting for '+l.map(x=>x[0].toLowerCase()).join(' and '));return}order(S,[[n,k+Math.max(0,v[n]||0)]]);const q=S.q.find(e=>e.n==n);if(q)q.w=q.c}say(at=='smelter'?live?'Waiting for the smelter':'The smelter has no power':live&&!isDay(S)?'Waiting for the smelter':S.b.some(x=>x.k=='Sun forge'&&sunOn(S,x)>.5)?'Waiting for the sun forge':'Waiting for sunrise. The sun forge has stopped')};
  const next=n=>{let ok=true;for(const[a,q]of I[n].rec){const free=(v[a]||0)>=q;if(free&&has(S,a)>=q)continue;ok=false;if(!I[a].rec.length||free)say('Waiting for '+a.toLowerCase());else if(HOT.includes(I[a].at))forge(a,Math.max(4,q-(v[a]||0)));else{const r=next(a);if(r)return r}}return ok?n:null};
  b._q=null;const ord=S.q.filter(e=>I[e.n].at=='Workshop'),now=ord.find(e=>canPay(S,I[e.n].rec));if(now){b._why=null;b._q=now;return now.n}if(ord.length)say('Waiting for '+I[ord[0].n].rec.filter(([a,q])=>has(S,a)<q).map(x=>x[0].toLowerCase()).join(' and '));
  const top=cap(S),l=Object.entries(b.keep||{}).filter(([n,t])=>t>0&&has(S,n)<Math.min(t,top)).sort((x,y)=>has(S,x[0])/x[1]-has(S,y[0])/y[1]);
@@ -144,53 +159,72 @@ function machines(S,dt){for(const b of S.b){
     b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat(b.k,b.l,'Makes')*dt;while(b.acc>=1&&b._job){b.acc--;const n=b._job;if(canPay(S,I[n].rec)){pay(S,I[n].rec);add(S,n,I[n].makes);S.stat.made+=I[n].makes;S.had.shopMade=1;S.had[n]=1;ev(S,'made');if(b._q&&S.q.includes(b._q)&&--b._q.c<=0)S.q.splice(S.q.indexOf(b._q),1)}b._job=shopWork(S,b)}}}
   else if(b.k=='Smelter'){const want=!!S._wantSmelter,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
     if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A smelter ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt)}}
+  else if(b.k=='Lander'){b.ch=Math.min(OWN.Lander,(b.ch||0)+4*sunOn(S,b)*dt);b.dead=false;b.on=b.ch>=OWN.Lander-.01}
   else if(b.k=='Water maker'){b._t=(b._t||0)-dt;if(b._t<=0){b._t=.05;b._to=hole(S,b)}const want=has(S,'Ice')>=ICE&&b._to!=null,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
     if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A water maker ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat(b.k,b.l,'Fills')*dt;while(b.acc>=1&&b._to!=null&&has(S,'Ice')>=ICE){b.acc--;S.st.Ice-=ICE;S.water[b._to]=1;delete S.wear[b._to];S.stat.lake++;if(S.stat.lake==1)ev(S,'find','Water. The first this planet has had in a very long time.');b._to=hole(S,b)}}}
   else b.on=b.k=='Charging station'?b.ch>0:true}}
 
 // ---- movement
 const wearAt=(S,x,y)=>S.wear[(y|0)*W+(x|0)]||0;
-function go(S,o,tx,ty,speed,dt,pass){const d=Math.hypot(tx-o.x,ty-o.y),s=speed*dt*60;if(d<=s||d<.02){o.x=tx;o.y=ty;return true}const k=(o.y|0)*W+(o.x|0);o.x+=(tx-o.x)/d*s;o.y+=(ty-o.y)/d*s;o.f=Math.atan2(ty-o.y,tx-o.x);const k2=(o.y|0)*W+(o.x|0);if(k2!=k&&pass)S.wear[k2]=Math.min(100,(S.wear[k2]||0)+pass);return false}
-const carry=S=>stat(S.p.body,1,'Carries')+(S.p.cart?15:0),maxCh=S=>S.p.body=='First body'?60:120;
+function go(S,o,tx,ty,speed,dt,pass){const d=Math.hypot(tx-o.x,ty-o.y);let s=speed*dt*60;if(S.H&&d>.02){const a=high(S,o.x,o.y),b=high(S,o.x+(tx-o.x)/d*.6,o.y+(ty-o.y)/d*.6);if(b>a)s/=1+(b-a)*.7}if(d<=s||d<.02){o.x=tx;o.y=ty;return true}const k=(o.y|0)*W+(o.x|0);o.x+=(tx-o.x)/d*s;o.y+=(ty-o.y)/d*s;o.f=Math.atan2(ty-o.y,tx-o.x);const k2=(o.y|0)*W+(o.x|0);if(k2!=k&&pass)S.wear[k2]=Math.min(100,(S.wear[k2]||0)+pass);return false}
+const carry=S=>stat(S.p.body,1,'Carries')+(S.p.cart?15:0),maxCh=S=>({'First body':60,'Moon body':240})[S.p.body]||120;
 const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
 const stores=S=>S.b.filter(b=>b.k=='Pile'||b.k=='Warehouse');
 const near=(o,l)=>l.reduce((m,b)=>!m||Math.hypot(b.x+.5-o.x,b.y+.5-o.y)<Math.hypot(m.x+.5-o.x,m.y+.5-o.y)?b:m,null);
 // The bag always empties, even a little past the limit, so nothing gets stuck in it. Digging is what stops at the limit.
 function drop(S){for(const n in S.p.bag)add(S,n,S.p.bag[n]);S.p.bag={};ev(S,'drop')}
-const roomFor=(S,n)=>Math.max(0,cap(S)-has(S,n)-[S.p,...S.r].reduce((a,o)=>a+(o.bag&&o.bag[n]||0),0));
+const roomFor=(S,n)=>Math.max(0,cap(S)-has(S,n)-(here(S)?[S.p,...S.r]:S.r).reduce((a,o)=>a+(o.bag&&o.bag[n]||0),0));
 // A cart that follows you takes what's in your bag, so you can keep digging far from home.
 const myCart=S=>S.r.filter(r=>r.c&&r.fol&&!r.dead&&!r.chg).sort((a,b)=>sum(a.bag)-sum(b.bag)||dist(a,S.p)-dist(b,S.p))[0];
 function load(S,r){const p=S.p;let room=Math.round(stat('Cart',r.l,'Carries'))-sum(r.bag);for(const n in p.bag){const q=Math.min(room,p.bag[n]);if(q<=0)continue;r.bag[n]=(r.bag[n]||0)+q;p.bag[n]-=q;room-=q;if(!p.bag[n])delete p.bag[n];S.had.loaded=1;ev(S,'drop')}}
 const fullMsg=n=>`Your base is full of ${n.toLowerCase()}, so you stopped. Use some up or build a warehouse.`;
-function player(S,dt){const p=S.p;p.ch=Math.min(maxCh(S),p.ch+8*sun(S,p.x)*dt);if(p.dark){if(p.ch>=12){p.dark=false;ev(S,'wake','Sunlight. You wake up.')}return}
+function player(S,dt){const p=S.p;p.ch=Math.min(maxCh(S),p.ch+8*sunOn(S,p)*dt);if(p.dark){if(p.ch>=12){p.dark=false;ev(S,'wake','Sunlight. You wake up.')}return}
  const j=p.job;p.act=null;if((!j||j.k=='walk')&&sum(p.bag)&&cap(S)){const b=near(p,stores(S));if(Math.hypot(b.x+.5-p.x,b.y+.5-p.y)<1.4)drop(S)}if(!j)return;p.ch-=4*dt;if(p.ch<=0){p.ch=0;p.dark=true;p.job=null;ev(S,'sleep',"You're out of charge. You'll wake when the sun reaches you.");return}
- const walk=(x,y,r=1)=>{if(Math.hypot(x-p.x,y-p.y)<=r)return true;p.act='walk';const d=go(S,p,x,y,3,dt,1);S.stat.steps+=3*dt*60;look(S,p.x,p.y,5.5);return d};
+ const walk=(x,y,r=1)=>{if(Math.hypot(x-p.x,y-p.y)<=r)return true;p.act='walk';const d=go(S,p,x,y,p.body=='Moon body'?4.2:3,dt,1);S.stat.steps+=3*dt*60;look(S,p.x,p.y,5.5);return d};
  if(j.k=='walk'){if(walk(j.x,j.y,.05))p.job=null}
- else if(j.k=='dig'){const res=RES[S.T[j.i]];if(res=='Ice'){p.job=sum(p.bag)?{k:'store'}:null;ev(S,'info','Too hard for your hands. An ice cutter can do it.');return}if(!j.back&&!roomFor(S,res)){ev(S,'info',fullMsg(res));if(!sum(p.bag)){p.job=null;return}j.back=j.last=true}if(sum(p.bag)>=carry(S))j.back=true;
-  if(S.A[j.i]<=0&&!j.back){const n=S.T[j.i];let best=null,bd=3.2;S.A.forEach((a,k)=>{if(a>0&&S.T[k]==n&&S.see[k]){const d=Math.hypot(k%W-j.i%W,(k/W|0)-(j.i/W|0));if(d<bd){bd=d;best=k}}});if(best==null){if(sum(p.bag))j.back=j.last=true;else{p.job=null;ev(S,'info','That spot is dug out.');return}}else j.i=best}
+ else if(j.k=='dig'){const c=j.c=j.c||S.T[j.i],res=RES[c];if(res=='Ice'||res=='Titanium ore'&&p.body!='Moon body'){p.job=sum(p.bag)?{k:'store'}:null;ev(S,'info',res=='Ice'?'Too hard for your hands. An ice cutter can do it.':'Titanium is too hard for this body. A level 4 miner can break it.');return}if(!j.back&&!roomFor(S,res)){ev(S,'info',fullMsg(res));if(!sum(p.bag)){p.job=null;return}j.back=j.last=true}if(sum(p.bag)>=carry(S))j.back=true;
+  if((S.A[j.i]<=0||S.T[j.i]!=c)&&!j.back){const n=c;let best=null,bd=3.2;S.A.forEach((a,k)=>{if(a>0&&S.T[k]==n&&S.see[k]){const d=Math.hypot(k%W-j.i%W,(k/W|0)-(j.i/W|0));if(d<bd){bd=d;best=k}}});if(best==null){if(sum(p.bag))j.back=j.last=true;else{p.job=null;ev(S,'info','That spot is dug out.');return}}else j.i=best}
   if(j.back&&sum(p.bag)){const c=myCart(S),b=near(p,stores(S));if(c&&dist({x:b.x+.5,y:b.y+.5},p)>6){if(!c.home&&dist(c,p)<2.2)load(S,c);if(sum(p.bag)>=(j.last?1:carry(S))){p.act='wait';p.ch+=4*dt;return}j.back=false;if(j.last)p.job=null;return}}
   if(j.back){const b=near(p,stores(S));if(walk(b.x+.5,b.y+.5)){drop(S);j.back=false;if(j.last)p.job=null}}
-  else if(walk(j.i%W+.5,(j.i/W|0)+.5,.95)){p.act='dig';p.dig+=dt*60/1.5;p.f=Math.atan2((j.i/W|0)+.5-p.y,j.i%W+.5-p.x);if(p.dig>=1){p.dig=0;const g=dig(S,j.i,Math.min(p.drill?3:1,carry(S)-sum(p.bag),roomFor(S,res))),n=RES[S.T[j.i]];p.bag[n]=(p.bag[n]||0)+g;ev(S,'scoop',null,{n,g,x:j.i%W,y:j.i/W|0})}}}
+  else if(walk(j.i%W+.5,(j.i/W|0)+.5,.95)){p.act='dig';p.dig+=dt*60/1.5;p.f=Math.atan2((j.i/W|0)+.5-p.y,j.i%W+.5-p.x);if(p.dig>=1){p.dig=0;const g=dig(S,j.i,Math.min(p.drill?3:1,carry(S)-sum(p.bag),roomFor(S,res))),n=res;p.bag[n]=(p.bag[n]||0)+g;ev(S,'scoop',null,{n,g,x:j.i%W,y:j.i/W|0})}}}
  else if(j.k=='build'){if(walk(j.x+.5,j.y+.5,1.4)){p.act='build';j.w=(j.w||0)+dt*60;if(j.w>1.6){const e=place(S,j.n,j.x,j.y);p.job=null;if(e)ev(S,'info',e)}}}
  else if(j.k=='store'){const b=near(p,stores(S));if(walk(b.x+.5,b.y+.5)){drop(S);p.job=null}}
  else if(j.k=='move'){const b=S.b.find(b=>b.id==j.id);if(!b){p.job=null;return}if(!j.got){if(walk(b.x+.5,b.y+.5,1.4)){p.act='build';j.w=(j.w||0)+dt*60;if(j.w>1){j.got=true;j.w=0}}}else if(walk(j.x+.5,j.y+.5,1.4)){p.act='build';j.w+=dt*60;if(j.w>1){const e=move(S,b,j.x,j.y);p.job=null;if(e)ev(S,'info',e)}}}
  else if(j.k=='use'){const o=S.b.find(b=>b.id==j.id)||S.r.find(r=>r.id==j.id);if(!o){p.job=null;return}if(walk(o.k?o.x+.5:o.x,o.k?o.y+.5:o.y,1.2)){p.job=null;act(S,j.a,o)}}}
-function act(S,a,o){const p=S.p;
+function act(S,a,o){const p=S.p;if(a=='fly'){const e=launch(S,o,true);if(e)ev(S,'info',e);return}
  if(a=='repair'){if(o.k!='Wreck')return;if(!canPay(S,REPAIR)){ev(S,'info','You don’t have the parts to repair it yet.');return}pay(S,REPAIR);S.plans=S.plans.filter(p=>!p.fix);Object.assign(o,{k:'Workshop',l:1,ch:0,fixed:1,keep:{}});S.had.shop=1;S._nets=null;ev(S,'built','It shudders, and then it runs',{n:'Workshop',first:true});return}
  if(a=='learn'){if(o.k!='Wreck')return;S.b=S.b.filter(b=>b!=o);learnShop(S);I.Workshop.rec.forEach(([n,q])=>add(S,n,Math.floor(q/2)));ev(S,'find','You know how to build a workshop now. Half its parts are in storage.');return}
  if(a=='scrap'){if(o.k!='Scrap')return;S.b=S.b.filter(b=>b!=o);o.loot.forEach(([n,q])=>p.bag[n]=(p.bag[n]||0)+q);S.had.scrap=1;p.job={k:'store'};ev(S,'drop','You picked up '+o.loot.map(([n,q])=>q+' '+n.toLowerCase()).join(', ')+'.');return}
  if(a=='take'){if(!roomFor(S,o.res)){ev(S,'info',fullMsg(o.res).replace(', so you stopped',''));return}const g=Math.min(Math.floor(o.buf),carry(S)-sum(p.bag),roomFor(S,o.res));if(g>0){o.buf-=g;p.bag[o.res]=(p.bag[o.res]||0)+g;p.job={k:'store'};ev(S,'drop')}else ev(S,'info','Nothing to take, or your bag is full.')}
  else if(a=='battery'){if(has(S,'Battery')<1){ev(S,'info','You need a battery in your base first.');return}S.st.Battery--;o.ch=o.k?Math.min(OWN[o.k]||0,(o.ch||0)+10):stat(kind(o),o.l,'Runs');o.dead=false;ev(S,'built','Back on.')}
  else if(a=='jump'){let q=p.ch;p.ch=0;p.dark=true;p.job=null;if(o.k){const n=netOf(S,o);const k=Math.min(q,(OWN[o.k]||0)-(o.ch||0));o.ch=(o.ch||0)+k;q-=k;o.dead=false;if(n)n.b.forEach(b=>{const k=Math.min(q,holds(b)-(b.ch||0));if(k>0){b.ch=(b.ch||0)+k;q-=k;b.dead=false}})}else{o.ch=Math.min(stat(kind(o),o.l,'Runs'),o.ch+q);o.dead=false}S.had.jump=1;ev(S,'sleep','It wakes up. You go dark.')}}
-function switchBody(S,b){if(!b.body)return;S.p.body=b.body;b.body=null;S.p.ch=maxCh(S);S.p.dark=false;S.had.switched=1;ev(S,'switch','You open new eyes.')}
+// ---- the lander. It carries cargo either way, with you or without you. Its own panels refill it, so you can't get stranded.
+const FLIGHT=.14,KIT=['Solar panel','Solar panel','Solar panel','Miner','Workbench','Battery warehouse','Charging station'];
+const kit=()=>{const o={};KIT.forEach(n=>I[n].rec.forEach(([a,q])=>o[a]=(o[a]||0)+q));o.Battery+=2;return Object.entries(o)};
+const holdL=o=>Math.round(stat('Lander',o.l,'Carries'));
+function launch(S,o,crew){if(S.fly)return'It’s already on its way';if(!(o.ch>=OWN.Lander-.01))return'It’s still charging. It needs a full charge to lift off.';const to=S.at=='home'?'moon':'home';if(!crew&&!S.had.moon)return'Someone has to land it there the first time. That’s you.';if(crew&&!here(S))return'You’re not there';
+ let room=holdL(o);const load={};for(const n in o.load){const q=Math.min(o.load[n],has(S,n),room);if(q>0){load[n]=q;S.st[n]-=q;room-=q}}o.load={};o.ch=0;S.b=S.b.filter(b=>b!=o);S._nets=null;if(to=='moon'){o.hx=o.x;o.hy=o.y}S.fly={o,load,to,left:FLIGHT,crew:!!crew};if(crew){S.p.job=null;S.p.act=null}ev(S,'launch',crew?'Lift off.':'The lander is on its way.');return null}
+function land(S,dt){const f=S.fly;if(!f||(f.left-=dt)>0)return;S.fly=null;const first=f.to=='moon'&&!S.had.moon,from=S.at;if(first)S.away.moon=newMoon(S);visit(S,f.to);const o=f.o,pad=S.b.find(b=>b.k=='Pile');let x=f.to=='moon'?C+3:o.hx??C+4,y=f.to=='moon'?C-1:o.hy??C+2;if(at(S,x,y)||S.water[y*W+x]){let bd=1e9,bx=x,by=y;for(let k=0;k<W*W;k++){const i=k%W,j=k/W|0,d=Math.hypot(i-x,j-y);if(d<bd&&Math.hypot(i-C,j-C)<rad(S)-1&&!at(S,i,j)&&!S.water[k]&&(S.T[k]=='.'||S.A[k]<=0)){bd=d;bx=i;by=j}}x=bx;y=by}
+ o.x=x;o.y=y;S.b.push(o);S._nets=null;look(S,x,y,6);let n=0;for(const k in f.load){add(S,k,f.load[k]);n+=f.load[k]}if(f.to=='home'&&(f.load['Titanium ore']||f.load['Titanium bar']))S.had.tihome=1;
+ if(f.crew){S.p.on=f.to;S.p.x=x-.6;S.p.y=y+1.4;S._view=f.to}ev(S,'land',first?'You’re on the moon. It’s so quiet. Your cargo is on the ground beside you.':'The lander touched down'+(n?' with '+n+' things aboard.':'.'),{to:f.to,crew:f.crew});if(first)S.had.moon=1;if(!f.crew&&from!=f.to)visit(S,from)}
+// The moon: craters inside craters, ridges, no copper, sand or coal. Titanium sits at the bottom of the deepest pits and under some aluminum.
+function newMoon(S){const r=rng(S.seed+4242),N=W*W,R=PLACES.moon.R,H=Array(N).fill(2),T=Array(N).fill('.'),U=Array(N).fill('.'),A=Array(N).fill(0),ds=(x,y,k)=>Math.hypot(k%W-x,(k/W|0)-y);
+ for(let n=0;n<7;n++){const a=n*.9+r()*.5,d=8+r()*9,x=C+Math.cos(a)*d,y=C+Math.sin(a)*d*1,q=2.2+r()*1.6;for(let k=0;k<N;k++){const e=ds(x,y,k)+Math.sin(k%W*1.7+(k/W|0)*2.3)*.35;if(e<q)H[k]=Math.min(4,H[k]+1);if(e<q*.5)H[k]=Math.min(4,H[k]+1)}}
+ const pits=[];for(let n=0;n<6;n++){let x,y,g=0;do{const a=n*1.047+.4+r()*.5,d=9.5+r()*5;x=Math.round(C+Math.cos(a)*d);y=Math.round(C+Math.sin(a)*d)}while(g++<30&&pits.some(p=>Math.hypot(p.x-x,p.y-y)<6.5));const q=3+r()*1.1,deep=n%2==0;pits.push({x,y,q,deep});for(let k=0;k<N;k++){const e=ds(x,y,k)+Math.sin(k%W*2.1+(k/W|0)*1.3)*.25;if(e<q+1.1&&e>=q&&H[k]<3)H[k]=3;if(e<q)H[k]=1;if(deep&&e<q*.62)H[k]=0}}
+ for(let k=0;k<N;k++)if(ds(C,C,k)<5)H[k]=2;
+ const lay=(k,t,q)=>{if(ds(C,C,k)<=R-1&&ds(C,C,k)>3.2&&T[k]=='.'){T[k]=t;A[k]=Math.round(q*(.8+r()*.4));return true}};
+ for(const p of pits)for(let k=0;k<N;k++){const e=ds(p.x,p.y,k);if(p.deep?e<1.6:0)lay(k,'t',220);else if(!p.deep&&e<1.8){if(lay(k,'l',170))U[k]='t'}else if(p.deep&&e<p.q&&e>1.9&&r()<.3)lay(k,'w',160)}
+ for(const[t,n,d0]of[['s',10,5],['l',12,7],['i',12,8],['s',9,13],['i',10,14],['l',9,14],['w',7,16]]){let g=0,put=0;while(g++<60&&!put){const a=r()*6.283,x=Math.round(C+Math.cos(a)*(d0+r()*2)),y=Math.round(C+Math.sin(a)*(d0+r()*2));const l=[];for(let k=0;k<N;k++)if(ds(x,y,k)<2.1&&T[k]=='.'&&H[k]>=1&&ds(C,C,k)<R-1&&ds(C,C,k)>3.2)l.push(k);if(l.length<n*.7)continue;l.sort((p,q)=>ds(x,y,p)-ds(x,y,q)).slice(0,n).forEach(k=>{if(lay(k,t,150))put++})}}
+ const M={T:T.join(''),U:U.join(''),A,A0:[...A],H,see:Array(N).fill(0),wear:{},scan:{},deep:null,water:{},far:1,b:[{id:S.nid++,k:'Pile',x:C,y:C,l:1}],r:[],st:{},q:[],plans:[],pr:{},wasNight:false,warned:-1,o0:0};look(M,C,C,10);return M}
+function switchBody(S,b){if(!b.body||!here(S))return;S.p.body=b.body;b.body=null;S.p.ch=maxCh(S);S.p.dark=false;S.had.switched=1;ev(S,'switch','You open new eyes.')}
 
 // A scout heads for the nearest place nobody has seen, and turns back while it still has the charge to get home.
-const unseen=(S,o)=>{let best=null,bd=1e9;for(let k=0;k<W*W;k++)if(!S.see[k]){const x=k%W,y=k/W|0;if(Math.hypot(x-C,y-C)>R)continue;const d=Math.hypot(x+.5-o.x,y+.5-o.y);if(d<bd){bd=d;best=k}}return best};
-const seenPart=S=>{let a=0,b=0;for(let k=0;k<W*W;k++)if(Math.hypot(k%W-C,(k/W|0)-C)<=R){a++;if(S.see[k])b++}return b/a};
+const unseen=(S,o)=>{let best=null,bd=1e9;for(let k=0;k<W*W;k++)if(!S.see[k]){const x=k%W,y=k/W|0;if(Math.hypot(x-C,y-C)>rad(S))continue;const d=Math.hypot(x+.5-o.x,y+.5-o.y);if(d<bd){bd=d;best=k}}return best};
+const seenPart=S=>{let a=0,b=0;for(let k=0;k<W*W;k++)if(Math.hypot(k%W-C,(k/W|0)-C)<=rad(S)){a++;if(S.see[k])b++}return b/a};
 function scout(S,r,dt,chargers,full){const sp=1.4,live=chargers.filter(b=>b.ch>.3),home=near(r,live.length?live:stores(S)),d=Math.hypot(home.x+.5-r.x,home.y+.5-r.y);
  const to=(x,y,near=.3)=>{if(Math.hypot(x-r.x,y-r.y)<=near)return true;r.act='walk';r.ch=Math.max(0,r.ch-dt);go(S,r,x,y,sp,dt,0);look(S,r.x,r.y,4.5);return false};
  if(r.ch<d/(sp*60)+1.2)r.chg=true;if(r.chg){if(to(home.x+.5,home.y+.5,1.05)){if(!live.length){r.act='wait';if(r.ch>=3)r.chg=false;return}const rate=home.k=='Charging station'?stat('Charging station',home.l,'Charges'):8,k=Math.min(rate*dt,full-r.ch,home.ch);home.ch-=k;r.ch+=k;r.act='charge';if(r.ch>=full-.05)r.chg=false}return}
- if(!r.stay){const w=r.sig&&S.b.find(b=>b.k=='Wreck'&&!b.seen);if(r.sig&&!w)r.sig=false;if(w){to(w.x+.5,w.y+.5);return}if(r.to==null||S.see[r.to])r.to=unseen(S,r);if(r.to!=null){to(r.to%W+.5,(r.to/W|0)+.5);return}if(!r.all){r.all=true;ev(S,'info','Your scout has seen the whole planet.')}}
+ if(!r.stay){const w=r.sig&&S.b.find(b=>b.k=='Wreck'&&!b.seen);if(r.sig&&!w)r.sig=false;if(w){to(w.x+.5,w.y+.5);return}if(r.to==null||S.see[r.to])r.to=unseen(S,r);if(r.to!=null){to(r.to%W+.5,(r.to/W|0)+.5);return}if(!r.all){r.all=true;ev(S,'info',S.at=='moon'?'Your scout has seen the whole moon.':'Your scout has seen the whole planet.')}}
  if(to(home.x+.5,home.y+.5,1.05)&&r.ch<full-.5&&live.length)r.chg=true}
 // The first wreck and a few piles of scrap, out where you haven't looked. Added to old saves too.
 function sites(S){const r=rng(S.seed+77),taken=[];const free=(k,far,seen)=>{const x=k%W,y=k/W|0,d=Math.hypot(x-C,y-C);return d>=far&&d<=R-3&&(seen||!S.see[k])&&(S.T[k]=='.'||S.A[k]<=0)&&!S.b.some(b=>Math.hypot(b.x-x,b.y-y)<2)&&!taken.some(q=>Math.hypot(q[0]-x,q[1]-y)<8)};
@@ -199,17 +233,17 @@ function sites(S){const r=rng(S.seed+77),taken=[];const free=(k,far,seen)=>{cons
 // Rich ore buried far out. Only a sonar can find it. S.deep: {x,y,t: what it is, on: its tiles once found}
 const DEEP='ikcia',SEAM=800;
 const spots=(S,x,y)=>{const o=[];for(let j=y-1;j<=y+1;j++)for(let i=x-1;i<=x+1;i++){const k=j*W+i;if(Math.hypot(i-C,j-C)<=R-1&&(S.T[k]=='.'||S.A[k]<=0)&&!S.water[k]&&!at(S,i,j))o.push(k)}return o};
-function seams(S){if(S.deep)return;const r=rng(S.seed+311);S.deep=[];for(const t of DEEP)for(const[min,far,gap]of[[9,16,11],[7,14,8],[5,10,6]]){const l=[];for(let k=0;k<W*W;k++){const x=k%W,y=k/W|0,d=Math.hypot(x-C,y-C);if(d<far||d>R-3||S.deep.some(q=>Math.hypot(q.x-x,q.y-y)<gap)||spots(S,x,y).length<min)continue;l.push(k)}if(!l.length)continue;const k=l[r()*l.length|0];S.deep.push({x:k%W,y:k/W|0,t});break}}
+function seams(S){if(S.deep||S.at!='home')return;const r=rng(S.seed+311);S.deep=[];for(const t of DEEP)for(const[min,far,gap]of[[9,16,11],[7,14,8],[5,10,6]]){const l=[];for(let k=0;k<W*W;k++){const x=k%W,y=k/W|0,d=Math.hypot(x-C,y-C);if(d<far||d>R-3||S.deep.some(q=>Math.hypot(q.x-x,q.y-y)<gap)||spots(S,x,y).length<min)continue;l.push(k)}if(!l.length)continue;const k=l[r()*l.length|0];S.deep.push({x:k%W,y:k/W|0,t});break}}
 // Aluminum, quartz and ice, far out. They were there all along; you only know them once you've worked with steel.
 function farOre(S){if(S.far)return;S.far=1;const r=rng(S.seed+911),used=[],free=(x,y,q)=>{const o=[];for(let j=Math.floor(y-q);j<=y+q;j++)for(let i=Math.floor(x-q);i<=x+q;i++){const k=j*W+i;if(Math.hypot(i-x,j-y)<=q+.1&&Math.hypot(i-C,j-C)<=R-.5&&(S.T[k]=='.'||S.A[k]<=0)&&!S.water[k]&&!at(S,i,j)&&!(S.deep||[]).some(d=>!d.on&&Math.hypot(d.x-i,d.y-j)<2.3))o.push(k)}return o};const T=S.T.split('');
  for(const[t,far,amt]of[['w',20,170],['l',15,150],['q',17,130],['w',20,170],['l',15,150],['q',17,130],['w',19,170],['l',15,150],['w',19,170]])for(const[min,gap,near]of[[11,9,0],[8,7,1],[5,5,3],[3,3,6]]){const l=[];for(let k=0;k<W*W;k++){const x=k%W,y=k/W|0,d=Math.hypot(x-C,y-C);if(d<far-near||d>R-2||used.some(q=>Math.hypot(q[0]-x,q[1]-y)<gap)||free(x,y,2).length<min)continue;l.push(k)}if(!l.length)continue;const c=l[r()*l.length|0],x=c%W,y=c/W|0;used.push([x,y]);for(const k of free(x,y,2))if(r()<.92){T[k]=t;S.A[k]=S.A0[k]=Math.round(amt*(.8+r()*.4));delete S.wear[k];delete S.scan[k]}S.T=T.join('');break}}
 const way=(a,b)=>['east','southeast','south','southwest','west','northwest','north','northeast'][Math.round(Math.atan2(b.y-a.y,b.x-a.x)/(Math.PI/4))+8&7];
 const PING=4,sees=()=>stat('Sonar',1,'Sees');
-function ping(S){const p=S.p;if(!p.sonar||p.dark)return'';if(p.ch<PING+3)return'Not enough charge to ping. Stand in the sun for a moment.';p.ch-=PING;const q=sees();S.had.ping=1;ev(S,'ping',null,{x:p.x,y:p.y,r:q});
+function ping(S){const p=S.p;if(!p.sonar||p.dark||!here(S))return'';if(p.ch<PING+3)return'Not enough charge to ping. Stand in the sun for a moment.';p.ch-=PING;const q=sees();S.had.ping=1;ev(S,'ping',null,{x:p.x,y:p.y,r:q});
  for(let j=Math.floor(p.y-q);j<=p.y+q;j++)for(let i=Math.floor(p.x-q);i<=p.x+q;i++){const k=j*W+i;if(i>=0&&j>=0&&i<W&&j<W&&Math.hypot(i+.5-p.x,j+.5-p.y)<=q&&S.T[k]!='.'&&S.A[k]>0)S.scan[k]=1}
  const left=(S.deep||[]).filter(d=>!d.on),far=d=>Math.hypot(d.x+.5-p.x,d.y+.5-p.y),hit=left.filter(d=>far(d)<=q);
  for(const d of hit){d.on=spots(S,d.x,d.y);const T=S.T.split('');d.on.forEach(k=>{T[k]=d.t;S.A[k]=S.A0[k]=SEAM;S.scan[k]=1;delete S.wear[k]});S.T=T.join('');look(S,d.x+.5,d.y+.5,3);S.had.seam=1;find(S,RES[d.t]);ev(S,'find',`Buried ${RES[d.t].toLowerCase()}, ${(d.on.length*SEAM).toLocaleString('en-US')} of it, packed into one small spot.`)}
- if(!hit.length){const d=left.sort((a,b)=>far(a)-far(b))[0];ev(S,'info',!d?'Nothing else is buried on this planet.':`${far(d)<q*2?'A strong':far(d)<q*3.5?'An':'A faint'} echo to the ${way(p,{x:d.x+.5,y:d.y+.5})}. Something is buried ${far(d)<q*2?'close by':far(d)<q*3.5?'out there':'a long way off'}.`)}return null}
+ if(!hit.length){const d=left.sort((a,b)=>far(a)-far(b))[0];ev(S,'info',!d?S.at=='moon'?'No echoes. Nothing is buried here.':'Nothing else is buried on this planet.':`${far(d)<q*2?'A strong':far(d)<q*3.5?'An':'A faint'} echo to the ${way(p,{x:d.x+.5,y:d.y+.5})}. Something is buried ${far(d)<q*2?'close by':far(d)<q*3.5?'out there':'a long way off'}.`)}return null}
 // A hauler with no miner of its own (r.auto) works for all of them: it goes where a full load will be ready by the time
 // it arrives, fullest first, and never to one another hauler already has covered.
 const wireless=(S,m)=>{const n=netOf(S,m);return!n||!n.b.some(b=>HUB.includes(b.k))};
@@ -231,8 +265,8 @@ function haulers(S,dt){const chargers=S.b.filter(b=>b.k=='Charging station'||b.k
   const live=chargers.filter(b=>b.ch>.3);if(r.ch<Math.min(3,full*.4)&&live.length)r.chg=true;
   if(r.chg){const c=near(r,live);if(!c)r.chg=false;else{if(mv(c)){const rate=c.k=='Charging station'?stat('Charging station',c.l,'Charges'):8,k=Math.min(rate*dt,full-r.ch,c.ch);c.ch-=k;r.ch+=k;r.act='charge';if(r.ch>=full-.05)r.chg=false}continue}}
   if(r.c&&(r.fol||sum(r.bag))){const p=S.p,cp=Math.round(stat('Cart',r.l,'Carries')),q=sum(r.bag);if(r.fol&&r.n){r.bag[r.res]=(r.bag[r.res]||0)+r.n;r.n=0}
-   if(q&&(q>=cp||!r.fol||p.dark||!p.job||p.job.k!='dig'))r.home=true;if(!q)r.home=false;
-   if(r.home){if(mv(near(r,stores(S)))){for(const n in r.bag)add(S,n,r.bag[n]);S.stat.hauled+=q;S.had.cartHome=1;r.bag={};r.home=false}}else if(mv({x:p.x-.5,y:p.y-.5}))r.act=q?'load':'rest';continue}
+   const me=here(S);if(q&&(q>=cp||!me||!r.fol||p.dark||!p.job||p.job.k!='dig'))r.home=true;if(!q)r.home=false;
+   if(r.home){if(mv(near(r,stores(S)))){for(const n in r.bag)add(S,n,r.bag[n]);S.stat.hauled+=q;S.had.cartHome=1;r.bag={};r.home=false}}else if(mv(me?{x:p.x-.5,y:p.y-.5}:near(r,stores(S))))r.act=q?'load':'rest';continue}
   const cp=Math.round(stat(kind(r),r.l,'Carries')),pool=!m&&r.auto;
   if(pool&&!r.n){m=S.b.find(b=>b.id==r.tgt&&digs(b));if(!m){m=pickMiner(S,r,cp);r.tgt=m?m.id:0}if(!m){if(r.ch<full*.75&&live.length)r.chg=true;else if(mv(near(r,stores(S))))r.act='rest';continue}}
   if(!m&&!r.n)continue;
@@ -279,29 +313,41 @@ const GOALS=[
  ['Dig up aluminum and quartz','Aluminum is pale, quartz is purple. Both are far out. A miner can dig them too.',S=>S.found['Aluminum ore']&&S.found.Quartz],
  ['Make a circuit board','Your workshop makes it. Open Make, then Electrical.',S=>S.had['Circuit board']],
  ['Get a solar panel to level 4','Tap one at level 3 and study it. Circuit boards were the missing piece.',S=>S.b.some(b=>b.k=='Solar panel'&&b.l>3)],
- ['Turn an empty mine into water','Build a water maker. It only fills ground you’ve completely dug out, so you won’t lose any ore.',S=>S.stat.lake>0]];
-const SIGNAL=['Good. Make power.','A table. Now you can make more than bricks.','The sun is enough for now.','Your hands were slow. The drill is not.','Power received. Thank you.','It digs while you do something else.','Now make help.','It is awake.','Let it carry that.','You lasted the night.','Keep them running.','Store more than you need.','Better. Again.','This one is for you.','You are not finished.','There. Someone was here before you.','Your choice. It was theirs once.','It remembers how to work.','See further.','Nothing is wasted. Keep looking.','Now listen to the ground.','It was waiting under there.','You can go farther now.','Good. You will need a lot of it.','Now the night works for you.','Harder than anything you started with.','You are learning.','Better than what they left you.','You see them now. They have been waiting.','Colder than you. Harder than you.','Keep it. You will need it out there.','New metal. New glass.','Now you can think bigger.','More from the same sun.','It remembers being wet.'];
+ ['Turn an empty mine into water','Build a water maker. It only fills ground you’ve completely dug out, so you won’t lose any ore.',S=>S.stat.lake>0],
+ ['Make an oxygen tank','Your workshop makes it, from ice and pipe. Open Make, then Machine parts.',S=>S.had['Oxygen tank']],
+ ['Build a lander','Open Build, then Travel. It charges itself in the sun, or faster with a cable.',S=>S.had.Lander],
+ ['Fly to the moon','Tap the lander and pack a starter kit. There’s no copper, sand or coal up there.',S=>S.had.moon],
+ ['Get power on the moon','Put down a solar panel. High ground gets light longer than the pits do.',S=>S.had.moonsun],
+ ['Dig up titanium','It’s at the bottom of the deepest pits. Only a level 4 miner can break it, so bring parts from home to upgrade one.',S=>S.found['Titanium ore']],
+ ['Bring titanium home','Tap the lander, load it up and send it. You don’t have to ride along.',S=>S.had.tihome],
+ ['Upgrade something to level 7','Study it a second time. That takes titanium bars, and so does the upgrade.',S=>S.had.l7],
+ ['Switch into a moon body','A robot bay builds it. It’s fast, and it can dig titanium by hand.',S=>S.p.body=='Moon body']];
+const SIGNAL=['Good. Make power.','A table. Now you can make more than bricks.','The sun is enough for now.','Your hands were slow. The drill is not.','Power received. Thank you.','It digs while you do something else.','Now make help.','It is awake.','Let it carry that.','You lasted the night.','Keep them running.','Store more than you need.','Better. Again.','This one is for you.','You are not finished.','There. Someone was here before you.','Your choice. It was theirs once.','It remembers how to work.','See further.','Nothing is wasted. Keep looking.','Now listen to the ground.','It was waiting under there.','You can go farther now.','Good. You will need a lot of it.','Now the night works for you.','Harder than anything you started with.','You are learning.','Better than what they left you.','You see them now. They have been waiting.','Colder than you. Harder than you.','Keep it. You will need it out there.','New metal. New glass.','Now you can think bigger.','More from the same sun.','It remembers being wet.','You don’t breathe. Take it anyway.','It has been a long time since anything left.','You made it. I can hardly hear you.','Two lights in the dark now.','That is what I was hoping for.','Carry it back.','Look what you have become.','You could go farther than I ever saw.'];
 
 // A few goals are open at once, in any order, but never past the end of the chapter you're in.
 // S.goal is the first one not done yet. S.gd holds the later ones you finished early.
-const CHAPTERS=[15,20,24,29,GOALS.length];
+const CHAPTERS=[15,20,24,29,35,GOALS.length];
 function goalsNow(S){const end=CHAPTERS.find(c=>c>S.goal)||S.goal,o=[];for(let i=S.goal;i<end&&o.length<3;i++)if(!S.gd[i])o.push(i);return o}
-function step(S,dt){S.t+=dt;player(S,dt);craft(S,dt);power(S,dt);machines(S,dt);studying(S,dt);haulers(S,dt);
- const night=!isDay(S);if(night&&!S.wasNight){S.o0=S.stat.outages;ev(S,'night','The sun is down. Solar stops until morning.')}
+function step(S,dt){S.t+=dt;S._view=S.at;land(S,dt);const v=S._view,all=[S.at,...Object.keys(S.away)].sort((a,b)=>(a=='home')-(b=='home'));S._shop=0;for(const n of all){visit(S,n);world(S,dt);if(n=='home')story(S)}visit(S,v);S._view=null}
+// one place, one slice of time
+function world(S,dt){if(here(S)&&!(S.fly&&S.fly.crew))player(S,dt);craft(S,dt);power(S,dt);machines(S,dt);if(!S._shop&&S.b.some(b=>b.k=='Workshop'&&b.ch>0&&!b.dead)){S._shop=1;studying(S,dt)}haulers(S,dt);
+ const night=!isDay(S),{day,night:nl}=place0(S);if(night&&!S.wasNight){S.o0=S.stat.outages;ev(S,'night','The sun is down. Solar stops until morning.')}
  if(!night&&S.wasNight){ev(S,'day','Sunrise.');if(S.r.length&&S.b.some(b=>digs(b))&&S.stat.outages==S.o0&&!S.r.some(r=>r.dead)&&!S.b.some(b=>b.dead))S.had.cleanNight=1}S.wasNight=night;
- const day=Math.floor(S.t/LEN);if(!night&&untilFlip(S)<1.5&&S.warned!=day&&S.b.some(b=>digs(b))){S.warned=day;const o=outlook(S);ev(S,'warn',o.uses?`Sunset soon. Your base has about ${o.lasts>99?'99+':Math.floor(o.lasts)} minutes of power. The night lasts ${NIGHT}.`:'Sunset soon. Solar stops until morning.')}
- S._f=(S._f||0)+dt;if(S._f>1){S._f=0;for(const b of S.b)if((b.k=='Wreck'||b.k=='Scrap')&&!b.seen&&S.see[b.y*W+b.x]){b.seen=1;if(b.k=='Wreck')S.had.wreck=1;ev(S,'find',b.k=='Wreck'?'A machine, half buried. Someone else built this. Tap it.':'Scrap spotted. Tap it on the map to bring it home.')}for(const k in S.wear)if((S.wear[k]-=.35)<=0)delete S.wear[k]}
+ const d=Math.floor(S.t/(day+nl));if(!night&&untilFlip(S)<1.5&&S.warned!=d&&S.b.some(b=>digs(b))){S.warned=d;const o=outlook(S);ev(S,'warn',o.uses?`Sunset soon. ${S.at=='moon'?'Your moon base':'Your base'} has about ${o.lasts>99?'99+':Math.floor(o.lasts)} minutes of power. The night lasts ${nl}.`:'Sunset soon. Solar stops until morning.')}
+ S._f=(S._f||0)+dt;if(S._f>1){S._f=0;for(const b of S.b)if((b.k=='Wreck'||b.k=='Scrap')&&!b.seen&&S.see[b.y*W+b.x]){b.seen=1;if(b.k=='Wreck')S.had.wreck=1;ev(S,'find',b.k=='Wreck'?'A machine, half buried. Someone else built this. Tap it.':'Scrap spotted. Tap it on the map to bring it home.')}for(const k in S.wear)if((S.wear[k]-=.35)<=0)delete S.wear[k]}}
+// goals and chapters. Always runs with your first planet loaded, and its news isn't tied to a place
+function story(S){const v=S._view;S._view=null;
  for(const i of goalsNow(S))if(GOALS[i][2](S)){S.gd[i]=1;ev(S,'goal',SIGNAL[i],{t:GOALS[i][0]})}
  while(S.gd[S.goal]){delete S.gd[S.goal];S.goal++;if(S.goal==GOALS.length&&S.done!==S.goal){S.done=S.goal;ev(S,'end')}}
  if(S.goal>=15&&!S.had.heard){S.had.heard=1;sites(S);ev(S,'goal','The signal again, but closer. It’s coming from this planet.')}
  if(S.goal>=29&&!S.far){farOre(S);ev(S,'goal','You know what steel can cut now. The pale crust, the purple ridges, the frozen craters. None of it was just ground.')}
- if(Math.floor(S.t/YEAR)>S.reports.length){S.reports.push({y:S.reports.length+1,...S.year});S.year={dug:0,power:0,found:0,outages:0};ev(S,'year')}}
+ if(Math.floor(S.t/YEAR)>S.reports.length){S.reports.push({y:S.reports.length+1,...S.year});S.year={dug:0,power:0,found:0,outages:0};ev(S,'year')}S._view=v}
 // advance real minutes in small slices so fast-forward and slow phones behave the same
 function run(S,dt){while(dt>1e-9){const d=Math.min(dt,1/600);step(S,d);dt-=d}}
 
 // ---- saving. Never change what an old save means: raise SAVE_V and convert here.
 const pack=S=>JSON.stringify(S,(k,v)=>k[0]=='_'?undefined:v);
-function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];for(const r of S.r)if(!r.s&&r.auto==null){r.auto=true;if(r.mode!='n')r.from=0}S.v=Math.max(S.v||1,SAVE_V);return S}
-const G={W,C,R,DAY,NIGHT,LEN,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,goalsNow,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
+function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];for(const r of S.r)if(!r.s&&r.auto==null){r.auto=true;if(r.mode!='n')r.from=0}for(const n in S.away)for(const r of S.away[n].r)if(!r.s&&r.auto==null)r.auto=true;S.v=Math.max(S.v||1,SAVE_V);return S}
+const G={W,C,R,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,studyCost,PLACES,rad,here,visit,anyB,high,sunOn,launch,kit,holdL,newMoon,HARD,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,goalsNow,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
 if(typeof module!='undefined')module.exports=G;else root.G=G;
 })(this);
