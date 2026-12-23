@@ -113,7 +113,7 @@ Repair robot|3|Robot bay|1 Titanium bar, 2 Motor, 1 Processor, 1 Lithium cell|1|
 Gardener|3|Robot bay|1 Aluminum bar, 1 Motor, 1 Sensor, 1 Water tank|1|Plants, waters and gathers without hurting anything.|Tends:12:tiles;Runs:15:minutes a charge
 Foreman|4|Robot bay|2 Living plate, 2 Bearing, 1 Thinking core|1|Runs a whole base while you're on another planet.|Manages:8:robots;Runs:60:minutes a charge`,
 'Vehicles and ships':`
-Cart|1|Robot bay|2 Frame, 1 Motor, 4 Gear, 2 Battery|1|Four wheels and a flat bed. Hates hills.|Carries:40:items;Range:60:tiles
+Cart|1|Robot bay|2 Frame, 1 Motor, 4 Gear, 2 Battery|1|Four wheels and a flat bed. It follows you on long trips, or empties far miners.|Carries:40:items;Runs:10:minutes a charge
 Truck|2|Workshop|4 Steel bar, 2 Motor, 4 Bearing, 1 Circuit board, 2 Battery|1|Carries real weight over rough ground.|Carries:150:items;Range:150:tiles
 Hover truck|4|Factory|4 Living plate, 4 Cold magnet, 1 Processor, 2 Lithium cell|1|Floats over canyons that stop wheels.|Carries:300:items;Range:500:tiles
 Lander|2|Workshop|6 Aluminum bar, 4 Steel bar, 2 Oxygen tank, 2 Circuit board, 6 Battery|1|Your first ride off the planet. Gets you to the moon and back.|Carries:100:items;Trips:1:a charge
@@ -130,7 +130,7 @@ Greenhouse|3|Workshop|10 Glass, 4 Aluminum bar, 2 Seal, 4 Seeds|1|Farming where 
 'Tools and tech':`
 Hand drill|1|Workbench|2 Iron bar, 1 Gear, 1 Copper bar|1|Your first real tool. No more digging with your fingers.|Digs:3:ore a scoop
 Hand cart|1|Workbench|2 Plate, 2 Gear|1|Carry more on every walk.|Adds:15:carrying room
-Sonar|1|Workshop|1 Frame, 3 Chip, 1 Battery|1|Shows how much is really left in the ground.|Sees:3:tiles across
+Sonar|1|Workshop|1 Frame, 3 Chip, 1 Battery|1|Shows how much is really left in the ground, and finds ore that's buried.|Sees:7:tiles around you
 Route planner|2|Workshop|2 Circuit board, 1 Battery|1|Lets haulers share routes and skip full warehouses.|Links:4:haulers
 Weather station|3|Factory|2 Sensor, 1 Circuit board, 2 Aluminum bar|1|Warns you about storms, and tells lightning towers when to get ready.|Warns:5:minutes ahead
 Planet link|3|Factory|2 Processor, 1 Magnet, 2 Lithium cell|1|Give orders on one planet while standing on another.|Links:2:planets
