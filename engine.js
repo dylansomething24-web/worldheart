@@ -28,7 +28,7 @@ function newGame(seed){
  const blob=(ch,x,y,n,amt)=>{let put=0,guard=0;const f=[[x,y]];while(put<n&&f.length&&guard++<900){const[i,j]=f.splice(r()*Math.min(f.length,5)|0,1)[0],k=j*W+i;if(i<1||j<1||i>W-2||j>W-2||T[k]!='.'||Math.hypot(i-C,j-C)<2.5||Math.hypot(i-C,j-C)>R-1)continue;T[k]=ch;A[k]=Math.round(amt*(.8+r()*.4));put++;f.push([i+1,j],[i-1,j],[i,j+1],[i,j-1])}};
  blob('s',C-4,C-3,11,80);blob('i',C+6,C-3,14,100);blob('c',C-6,C+4,12,90);blob('a',C+3,C+6,11,80);blob('k',C+10,C+5,9,80);
  const kinds='iiiccssaakk';for(let n=0;n<34;n++){const a=r()*6.283,d=12+r()*16;blob(kinds[n%kinds.length],Math.round(C+Math.cos(a)*d),Math.round(C+Math.sin(a)*d),8+(r()*10|0),Math.round(100+d*3))}
- const S={v:SAVE_V,seed,t:0,T:T.join(''),A,A0:[...A],see:Array(W*W).fill(0),wear:{},scan:{},deep:null,know:{},study:null,
+ const S={v:SAVE_V,seed,t:0,T:T.join(''),A,A0:[...A],see:Array(W*W).fill(0),wear:{},scan:{},deep:null,know:{},study:null,gd:{},
   p:{x:C+.5,y:C+2.2,ch:60,body:'First body',bag:{},job:null,dark:false,drill:false,cart:false,sonar:false,dig:0},
   b:[{id:1,k:'Pile',x:C,y:C,l:1}],r:[],nid:2,st:{},q:[],plans:[],pr:{},found:{},had:{},reveal:{},goal:0,
   stat:{dug:0,made:0,power:0,outages:0,hauled:0,steps:0,seam:0,steel:0},year:{dug:0,power:0,found:0,outages:0},reports:[],done:false,wasNight:false,warned:-1,o0:0};
@@ -265,12 +265,17 @@ const GOALS=[
  ['Look at the sky','Tap Sky, in the corner of the map. You could reach some of that one day.',S=>S.had.sky]];
 const SIGNAL=['Good. Make power.','A table. Now you can make more than bricks.','The sun is enough for now.','Your hands were slow. The drill is not.','Power received. Thank you.','It digs while you do something else.','Now make help.','It is awake.','Let it carry that.','You lasted the night.','Keep them running.','Store more than you need.','Better. Again.','This one is for you.','You are not finished.','There. Someone was here before you.','Your choice. It was theirs once.','It remembers how to work.','See further.','Nothing is wasted. Keep looking.','Now listen to the ground.','It was waiting under there.','You can go farther now.','Good. You will need a lot of it.','Now the night works for you.','Harder than anything you started with.','You are learning.','Better than what they left you.','You see them now. They have been waiting.'];
 
+// A few goals are open at once, in any order, but never past the end of the chapter you're in.
+// S.goal is the first one not done yet. S.gd holds the later ones you finished early.
+const CHAPTERS=[15,20,24,GOALS.length];
+function goalsNow(S){const end=CHAPTERS.find(c=>c>S.goal)||S.goal,o=[];for(let i=S.goal;i<end&&o.length<3;i++)if(!S.gd[i])o.push(i);return o}
 function step(S,dt){S.t+=dt;player(S,dt);craft(S,dt);power(S,dt);machines(S,dt);studying(S,dt);haulers(S,dt);
  const night=!isDay(S);if(night&&!S.wasNight){S.o0=S.stat.outages;ev(S,'night','The sun is down. Solar stops until morning.')}
  if(!night&&S.wasNight){ev(S,'day','Sunrise.');if(S.r.length&&S.b.some(b=>b.k=='Miner')&&S.stat.outages==S.o0&&!S.r.some(r=>r.dead)&&!S.b.some(b=>b.dead))S.had.cleanNight=1}S.wasNight=night;
  const day=Math.floor(S.t/LEN);if(!night&&untilFlip(S)<1.5&&S.warned!=day&&S.b.some(b=>b.k=='Miner')){S.warned=day;const o=outlook(S);ev(S,'warn',o.uses?`Sunset soon. Your base has about ${o.lasts>99?'99+':Math.floor(o.lasts)} minutes of power. The night lasts ${NIGHT}.`:'Sunset soon. Solar stops until morning.')}
  S._f=(S._f||0)+dt;if(S._f>1){S._f=0;for(const b of S.b)if((b.k=='Wreck'||b.k=='Scrap')&&!b.seen&&S.see[b.y*W+b.x]){b.seen=1;if(b.k=='Wreck')S.had.wreck=1;ev(S,'find',b.k=='Wreck'?'A machine, half buried. Someone else built this. Tap it.':'Scrap spotted. Tap it on the map to bring it home.')}for(const k in S.wear)if((S.wear[k]-=.35)<=0)delete S.wear[k]}
- while(S.goal<GOALS.length&&GOALS[S.goal][2](S)){ev(S,'goal',SIGNAL[S.goal],{t:GOALS[S.goal][0]});S.goal++;if(S.goal==GOALS.length&&S.done!==S.goal){S.done=S.goal;ev(S,'end')}}
+ for(const i of goalsNow(S))if(GOALS[i][2](S)){S.gd[i]=1;ev(S,'goal',SIGNAL[i],{t:GOALS[i][0]})}
+ while(S.gd[S.goal]){delete S.gd[S.goal];S.goal++;if(S.goal==GOALS.length&&S.done!==S.goal){S.done=S.goal;ev(S,'end')}}
  if(S.goal>=15&&!S.had.heard){S.had.heard=1;sites(S);ev(S,'goal','The signal again, but closer. It’s coming from this planet.')}
  if(Math.floor(S.t/YEAR)>S.reports.length){S.reports.push({y:S.reports.length+1,...S.year});S.year={dug:0,power:0,found:0,outages:0};ev(S,'year')}}
 // advance real minutes in small slices so fast-forward and slow phones behave the same
@@ -279,6 +284,6 @@ function run(S,dt){while(dt>1e-9){const d=Math.min(dt,1/600);step(S,d);dt-=d}}
 // ---- saving. Never change what an old save means: raise SAVE_V and convert here.
 const pack=S=>JSON.stringify(S,(k,v)=>k[0]=='_'?undefined:v);
 function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];for(const r of S.r)if(!r.s&&r.auto==null){r.auto=true;if(r.mode!='n')r.from=0}S.v=Math.max(S.v||1,SAVE_V);return S}
-const G={W,C,R,DAY,NIGHT,LEN,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
+const G={W,C,R,DAY,NIGHT,LEN,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,goalsNow,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
 if(typeof module!='undefined')module.exports=G;else root.G=G;
 })(this);
