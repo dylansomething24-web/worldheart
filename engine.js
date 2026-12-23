@@ -46,7 +46,10 @@ const planCost=p=>p.up?D.costAt(p.n,p.up):I[p.n].rec;
 function virt(S){const v={...S.st};for(const n in S.p.bag)v[n]=(v[n]||0)+S.p.bag[n];
  S.q.forEach(({n,c})=>{v[n]=(v[n]||0)+c*I[n].makes;I[n].rec.forEach(([a,q])=>v[a]=(v[a]||0)-q*c)});S.plans.forEach(p=>planCost(p).forEach(([a,q])=>v[a]=(v[a]||0)-q));return v}
 const missing=S=>{const v=virt(S);return Object.values(RES).filter(n=>v[n]<0).map(n=>[n,-v[n]])};
-function order(S,list){const v=virt(S);const req=(n,q)=>{v[n]=v[n]||0;const short=q-v[n];v[n]-=q;if(short<=0||!I[n].rec.length)return;const c=Math.ceil(short/I[n].makes);v[n]+=c*I[n].makes;I[n].rec.forEach(([a,k])=>req(a,k*c));const e=S.q.find(e=>e.n==n);if(e)e.c+=c;else S.q.push({n,c})};list.forEach(([n,q])=>req(n,q))}
+function req(v,n,q,add){v[n]=v[n]||0;const short=q-v[n];v[n]-=q;if(short<=0||!I[n].rec.length)return;const c=Math.ceil(short/I[n].makes);v[n]+=c*I[n].makes;I[n].rec.forEach(([a,k])=>req(v,a,k*c,add));if(add)add(n,c)}
+function order(S,list){const v=virt(S);list.forEach(([n,q])=>req(v,n,q,(n,c)=>{const e=S.q.find(e=>e.n==n);if(e)e.c+=c;else S.q.push({n,c})}))}
+// how many more of a part you could make from what you already have, leaving your plans their share
+function canMake(S,n,most=50){const v0=virt(S);let c=0;while(c<most){const v={...v0};req(v,n,c+1+Math.max(0,v0[n]||0));if(raws(n).some(a=>v[a]<0))break;c++}return c}
 const canPay=(S,c)=>c.every(([a,q])=>has(S,a)>=q);
 const pay=(S,c)=>c.forEach(([a,q])=>S.st[a]-=q);
 const make=(S,n,c=1)=>order(S,[[n,c+Math.max(0,virt(S)[n]||0)]]);
@@ -171,6 +174,6 @@ function run(S,dt){while(dt>1e-9){const d=Math.min(dt,1/600);step(S,d);dt-=d}}
 // ---- saving. Never change what an old save means: raise SAVE_V and convert here.
 const pack=S=>JSON.stringify(S,(k,v)=>k[0]=='_'?undefined:v);
 function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];S.v=Math.max(S.v||1,SAVE_V);return S}
-const G={W,C,R,DAY,NIGHT,LEN,YEAR,MAXL,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,burn,outlook,at,canPlace,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
+const G={W,C,R,DAY,NIGHT,LEN,YEAR,MAXL,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,SIGNAL,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,burn,outlook,at,canPlace,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
 if(typeof module!='undefined')module.exports=G;else root.G=G;
 })(this);
