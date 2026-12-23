@@ -125,7 +125,9 @@ function shopWork(S,b){const v=virt(S);let why=null;const say=m=>{why=why||m};
  for(const[n,t]of l){if(HOT.includes(I[n].at)){forge(n,Math.min(10,Math.min(t,top)-has(S,n)));continue}const r=next(n);if(r){b._why=null;return r}}
  b._why=ord.length||Object.values(b.keep||{}).some(t=>t>0)?why||'Everything is stocked':'Nothing picked yet';return null}
 function machines(S,dt){for(const b of S.b){
-  if(b.k=='Miner'){const ore=oreNear(S,b,b.res);b.full=b.buf>=stat('Miner',b.l,'Holds');if(!ore.length&&!b.empty&&b.ran)ev(S,'info','A miner has dug out all the '+b.res.toLowerCase()+' it can reach.');b.empty=!ore.length;const want=!b.full&&!b.empty,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
+  if(b.k=='Miner'){let ore=oreNear(S,b,b.res);
+    // out of one ore: once it has been emptied, it moves on to whatever else it can reach
+    if(!ore.length&&!(b.buf>=1)){const next=mostNear(S,b)[0];if(next){if(b.ran)ev(S,'info',`A miner ran out of ${b.res.toLowerCase()} and moved on to ${next.toLowerCase()}.`);b.res=next;b.buf=0;b.empty=false;ore=oreNear(S,b,next)}}b.full=b.buf>=stat('Miner',b.l,'Holds');if(!ore.length&&!b.empty&&b.ran&&!mostNear(S,b).length)ev(S,'info','A miner has dug out all the '+b.res.toLowerCase()+' it can reach.');b.empty=!ore.length;const want=!b.full&&!b.empty,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
     if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A miner ran out of power',{id:b.id})}
     b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat('Miner',b.l,'Digs')*dt;while(b.acc>=1){b.acc--;const k=oreNear(S,b,b.res)[0];if(k==null)break;dig(S,k,1);b.buf++}}}
   else if(b.k=='Robot bay'){b.on=!!b.job&&b.ch>0;if(b.on){b.ch=Math.max(0,b.ch-5*dt);b.job.left-=dt*baySpeed(b.l);if(b.job.left<=0){const n=b.job.n;b.job=null;S.had[n]=1;find(S,n);
@@ -203,7 +205,7 @@ function ping(S){const p=S.p;if(!p.sonar||p.dark)return'';if(p.ch<PING+3)return'
 // it arrives, fullest first, and never to one another hauler already has covered.
 const wireless=(S,m)=>{const n=netOf(S,m);return!n||!n.b.some(b=>HUB.includes(b.k))};
 const bank=S=>nets(S).find(n=>stored(n)>12&&n.b.some(b=>b.k=='Battery warehouse'));
-function pickMiner(S,r,cp){let best=null,bs=-1e9;const s=near(r,stores(S)),home=Math.hypot(s.x+.5-r.x,s.y+.5-r.y)<1.6;const most=cp;for(const m of S.b){if(m.k!='Miner')continue;const cp=Math.min(most,stat('Miner',m.l,'Holds'));if(!(cap(S)-has(S,m.res)>=cp))continue;
+function pickMiner(S,r,cp){let best=null,bs=-1e9;const s=near(r,stores(S)),home=Math.hypot(s.x+.5-r.x,s.y+.5-r.y)<1.6;const most=cp;for(const m of S.b){if(m.k!='Miner')continue;const cp=Math.min(most,stat('Miner',m.l,'Holds'));if(!(cap(S)-has(S,m.res)>=(m.empty?Math.min(cp,Math.floor(m.buf||0)):cp)))continue;
   const others=S.r.filter(o=>o!=r&&!o.s&&!o.dead&&!o.n&&(o.from||o.tgt)==m.id),av=Math.floor(m.buf||0)-others.reduce((a,o)=>a+Math.round(stat(kind(o),o.l,'Carries')),0),d=Math.hypot(m.x+.5-r.x,m.y+.5-r.y)/66;
   const ready=av+(m.on?stat('Miner',m.l,'Digs')*d:0)>=cp||m.empty&&av>0,feed=!others.length&&!m.empty&&m.ch<2&&wireless(S,m)&&(r.pw||home&&bank(S));if(!ready&&!feed)continue;
   const v=(m.buf||0)/stat('Miner',m.l,'Holds')*2+(feed?1:0)+d*(r.c?2:-2);if(v>bs){bs=v;best=m}}
