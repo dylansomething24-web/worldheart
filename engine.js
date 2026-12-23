@@ -67,7 +67,7 @@ const planReady=(S,p)=>canPay(S,planCost(p));
 function craft(S,dt){for(const at of ['Hands','Workbench','Sun forge']){let rate=0;
   if(at=='Hands')rate=S.p.dark?0:30;else S.b.forEach(b=>{if(b.k==at)rate+=at=='Sun forge'?(sun(S,b.x)>.5?stat(at,b.l,'Melts'):0):stat(at,b.l,'Makes')});
   const pick=()=>S.q.find(e=>I[e.n].at==at&&canPay(S,I[e.n].rec));let e=pick();S['_on'+at]=!!(e&&rate);if(!e||!rate){S.pr[at]=0;continue}
-  S.pr[at]=(S.pr[at]||0)+rate*dt;while(S.pr[at]>=1&&e){S.pr[at]--;pay(S,I[e.n].rec);add(S,e.n,I[e.n].makes);S.stat.made+=I[e.n].makes;if(--e.c<=0)S.q.splice(S.q.indexOf(e),1);ev(S,'made');e=pick()}}}
+  S.pr[at]=(S.pr[at]||0)+rate*dt;while(S.pr[at]>=1&&e){S.pr[at]--;pay(S,I[e.n].rec);add(S,e.n,I[e.n].makes);S.stat.made+=I[e.n].makes;if(--e.c<=0)S.q.splice(S.q.indexOf(e),1);else if(e.w>e.c)e.w=e.c;ev(S,'made');e=pick()}}}
 
 // ---- power
 const reachOf=b=>4.5+1.5*b.l,slots=b=>b.k=='Battery warehouse'?4+2*b.l:99;
@@ -109,7 +109,7 @@ function dig(S,k,q){const g=Math.min(q,S.A[k]);S.A[k]-=g;const n=RES[S.T[k]];S.s
 // What a workshop should make next to keep its shelves full. It never takes what your own orders and plans need,
 // makes the in-between parts itself, and asks the sun forge for bars and glass. b._why says what it waits for.
 function shopWork(S,b){const v=virt(S);let why=null;const say=m=>{why=why||m};
- const forge=(n,k)=>{if(!S.b.some(x=>x.k=='Sun forge')){say('Needs a sun forge for '+n.toLowerCase()+'s');return}if(!S.q.some(e=>e.n==n)){const l=short(S,[[n,k+Math.max(0,v[n]||0)]]);if(l.length){say('Waiting for '+l.map(x=>x[0].toLowerCase()).join(' and '));return}order(S,[[n,k+Math.max(0,v[n]||0)]])}say(S.b.some(x=>x.k=='Sun forge'&&sun(S,x.x)>.5)?'Waiting for the sun forge':'Waiting for sunrise. The sun forge has stopped')};
+ const forge=(n,k)=>{if(!S.b.some(x=>x.k=='Sun forge')){say('Needs a sun forge for '+n.toLowerCase()+'s');return}if(!S.q.some(e=>e.n==n)){const l=short(S,[[n,k+Math.max(0,v[n]||0)]]);if(l.length){say('Waiting for '+l.map(x=>x[0].toLowerCase()).join(' and '));return}order(S,[[n,k+Math.max(0,v[n]||0)]]);const q=S.q.find(e=>e.n==n);if(q)q.w=q.c}say(S.b.some(x=>x.k=='Sun forge'&&sun(S,x.x)>.5)?'Waiting for the sun forge':'Waiting for sunrise. The sun forge has stopped')};
  const next=n=>{let ok=true;for(const[a,q]of I[n].rec){const free=(v[a]||0)>=q;if(free&&has(S,a)>=q)continue;ok=false;if(!I[a].rec.length||free)say('Waiting for '+a.toLowerCase());else if(I[a].at=='Sun forge')forge(a,Math.max(4,q-(v[a]||0)));else{const r=next(a);if(r)return r}}return ok?n:null};
  const top=cap(S),l=Object.entries(b.keep||{}).filter(([n,t])=>t>0&&has(S,n)<Math.min(t,top)).sort((x,y)=>has(S,x[0])/x[1]-has(S,y[0])/y[1]);
  for(const[n,t]of l){if(I[n].at=='Sun forge'){forge(n,Math.min(10,Math.min(t,top)-has(S,n)));continue}const r=next(n);if(r){b._why=null;return r}}
