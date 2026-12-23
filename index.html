@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Worldheart</title>
+<meta name="claude:search" content="Worldheart is a phone-first building game. You are a robot on a dead planet: dig, craft, make power, build machines and helper robots, and survive the night. Top-down map in rust and teal. A mining, crafting and automation game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Worldheart"><meta name="theme-color" content="#0c1d1f">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0c1d1f;--panel:#15302f;--up:#1e403e;--line:#2f5753;--ink:#eaf3ef;--dim:#a9c3bc;--rust:#e0774a;--live:#69dfc0;--sun:#ffcf70;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 "Hanken Grotesk",system-ui,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+h2,h3,.n{font-family:"Chakra Petch",system-ui,sans-serif;margin:0;line-height:1.15}h2{font-size:22px}h3{font-size:17px}p{margin:0}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:600 15px/1.2 "Hanken Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--up);border:0;border-radius:8px;min-height:44px;padding:9px 14px;cursor:pointer;touch-action:manipulation}
+button.go{background:var(--rust);color:#220d05;font-weight:700}button:disabled{opacity:.45}button:focus-visible{outline:3px solid var(--live);outline-offset:2px}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + var(--t)) 10px 0;display:grid;gap:7px;pointer-events:none;max-width:560px}
+#hud{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:rgba(12,29,31,.88);border-radius:10px;padding:7px 11px;font-size:14px;font-weight:600}
+#hud svg{display:block}.bar{height:9px;border-radius:5px;background:#0a1516;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--live)}
+#goal{pointer-events:auto;text-align:left;background:rgba(21,48,47,.93);border-radius:10px;padding:9px 12px;min-height:44px;display:grid;gap:3px;width:100%}
+#goal b{font:700 16px/1.2 "Chakra Petch",sans-serif}#goal span{font-weight:400;font-size:14.5px;color:var(--dim)}
+#need{display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}#need button{pointer-events:auto;font-size:14px;padding:6px 11px;background:rgba(30,64,62,.95)}
+#toasts{display:grid;gap:6px;justify-items:start}.toast{background:rgba(12,29,31,.94);border-radius:8px;padding:8px 12px;font-size:15px;animation:in .2s}.toast.sig{background:var(--sun);color:#2a1b04;font-weight:600}.toast.bad{background:#7a2415;color:#fff}
+@keyframes in{from{transform:translateY(-6px);opacity:.2}}
+#nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:#0f2627;padding:4px 6px calc(4px + var(--b));max-width:560px;margin:auto}#nav button{background:none;padding:8px 2px;font-size:14px;border-radius:8px}#nav button.on{background:var(--up)}
+#mode{position:fixed;left:10px;right:10px;bottom:calc(66px + var(--b));background:var(--sun);color:#2a1b04;border-radius:10px;padding:9px 10px 9px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-weight:600;max-width:540px;margin:auto}#mode button{background:#2a1b04;color:#fff}
+#ctr{position:fixed;right:12px;bottom:calc(72px + var(--b));background:rgba(21,48,47,.93)}
+#sheet{position:fixed;left:0;right:0;bottom:calc(58px + var(--b));max-height:66%;background:var(--panel);border-radius:16px 16px 0 0;overflow-y:auto;overscroll-behavior:contain;max-width:560px;margin:auto;padding:0 16px 18px;box-shadow:0 -8px 30px rgba(0,0,0,.4)}
+#sheet header{position:sticky;top:0;background:var(--panel);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 0 10px;z-index:1}
+#body{display:grid;gap:12px}.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.row canvas{width:52px;height:52px}.row p{font-size:14.5px;color:var(--dim)}.row>button{align-self:center}
+.full{grid-column:1/-1}.cost{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14.5px}.cost .no{color:#ffa37d}.cost .ok{color:var(--live)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cell{background:var(--up);border-radius:10px;padding:8px 4px;text-align:center;font-size:13px;line-height:1.2;min-height:92px;display:grid;justify-items:center;align-content:start;gap:3px}.cell canvas{width:44px;height:44px}.cell.x{background:#0f2425;color:var(--dim)}.cell.x canvas{filter:brightness(0);opacity:.75}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 14px}.kv b{font-family:"Chakra Petch",sans-serif}.dim{color:var(--dim)}.warn{color:#ffa37d;font-weight:600}
+textarea{width:100%;min-height:90px;background:#0a1516;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:16px monospace;user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+#dark{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:12px;text-align:center;padding:30px;background:rgba(3,7,8,.82);pointer-events:none}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+</style></head><body>
+<canvas id="c" aria-label="Game map"></canvas>
+<div id="dark" hidden><h2>You’re dark</h2><p id="darkt"></p></div>
+<div id="top"><div id="hud"><svg id="dial" width="38" height="38" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="17" fill="#0a1516"/><path id="arc" fill="none" stroke="#ffcf70" stroke-width="4"/><circle id="orb" r="8"/></svg><div><div id="clock"></div><div class="bar" title="Your charge"><i id="ch"></i></div></div><div id="bag" style="text-align:right"></div></div>
+<button id="goal" type="button"><b id="gt"></b><span id="gh"></span></button><div id="need"></div><div id="toasts" role="status"></div></div>
+<button id="ctr" type="button" hidden>Back to me</button>
+<div id="mode" hidden><span id="modet"></span><button id="modex" type="button">Cancel</button></div>
+<section id="sheet" hidden><header><h2 id="st"></h2><button id="sx" type="button">Close</button></header><div id="body"></div></section>
+<nav id="nav"><button data-s="build" type="button">Build</button><button data-s="make" type="button">Make</button><button data-s="base" type="button">Base</button><button data-s="book" type="button">Book</button><button data-s="set" type="button">Settings</button></nav>
+<script src="data.js"></script><script src="engine.js"></script><script src="art.js"></script><script src="sound.js"></script><script src="ui.js"></script>
+<script>if('serviceWorker' in navigator&&location.hostname.endsWith('github.io')){navigator.serviceWorker.register('sw.js').catch(()=>{});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}</script>
+</body></html>
