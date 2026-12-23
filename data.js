@@ -126,7 +126,8 @@ Compost pile|3|Workbench|8 Brick, 4 Fiber|1|Turns plants into compost.|Makes:4:c
 Soil spreader|3|Factory|2 Steel bar, 2 Motor, 6 Compost, 1 Pump|1|Turns dust into dirt that can grow something.|Covers:3:tiles a minute
 Seed pod|3|Workshop|6 Seeds, 1 Water tank, 2 Compost|1|A start for one patch of life. If the soil and air are right, it spreads by itself.|Plants:6:tiles
 Open farm|3|Workshop|4 Seeds, 4 Compost, 2 Pipe, 1 Water tank|1|Grows fiber and seeds under a real sky.|Grows:20:fiber a minute;Holds:100:fiber
-Greenhouse|3|Workshop|10 Glass, 4 Aluminum bar, 2 Seal, 4 Seeds|1|Farming where nothing survives outside. Earns less than an open farm.|Grows:8:fiber a minute;Holds:60:fiber`,
+Greenhouse|3|Workshop|10 Glass, 4 Aluminum bar, 2 Seal, 4 Seeds|1|Farming where nothing survives outside. Earns less than an open farm.|Grows:8:fiber a minute;Holds:60:fiber
+Planet feeder|3|Factory|10 Steel bar, 6 Pump, 4 Circuit board, 2 Motor|1|Feeds a husk. Ships bring compost from your living worlds, and it packs the empty planet full again.|Feeds:200:compost a minute;Holds:500:compost`,
 'Tools and tech':`
 Hand drill|1|Workbench|2 Iron bar, 1 Gear, 1 Copper bar|1|Your first real tool. No more digging with your fingers.|Digs:3:ore a scoop
 Hand cart|1|Workbench|2 Plate, 2 Gear|1|Carry more on every walk.|Adds:15:carrying room
@@ -183,7 +184,7 @@ for(const c in DATA)parse(DATA[c],c);parse(CORES,'Planet cores');parse(BODIES,'Y
 const BUILD_X=[1,1,1,4,10,10,10],CORE_X=[1,1,1,20,5,5];
 for(const n in ITEMS){const it=ITEMS[n];if(['Resources','Parts'].includes(it.cat)||n=='Seed pod'||n=='Mining bomb'||n=='Compost pile')continue;const x=(it.cat=='Planet cores'?CORE_X:BUILD_X)[it.stage];it.rec=it.rec.map(([a,q])=>[a,['Resources','Parts'].includes(ITEMS[a].cat)&&a!='Core ember'?q*x:q])}
 // Charge a minute while working. It grows half as fast as output, so upgrades also save power.
-const USES={Smelter:4,Workshop:3,Factory:10,'Mind forge':40,Miner:4,'Ice cutter':2,'Deep miner':8,'Gas skimmer':10,'Metal garden':8,'Resource funnel':40,'Robot bay':5,Hauler:1,Operator:1,Scout:1,Builder:1,'Repair robot':2,Gardener:1,Foreman:5,'Air machine':20,'Water maker':10,'Soil spreader':6,'Open farm':2,Greenhouse:5,Sonar:1,'Weather station':1,'Planet link':5,'Life scanner':2,'Storm shield':20};
+const USES={Smelter:4,Workshop:3,Factory:10,'Mind forge':40,Miner:4,'Ice cutter':2,'Deep miner':8,'Gas skimmer':10,'Metal garden':8,'Resource funnel':40,'Robot bay':5,Hauler:1,Operator:1,Scout:1,Builder:1,'Repair robot':2,Gardener:1,Foreman:5,'Air machine':20,'Water maker':10,'Soil spreader':6,'Planet feeder':10,'Open farm':2,Greenhouse:5,Sonar:1,'Weather station':1,'Planet link':5,'Life scanner':2,'Storm shield':20};
 for(const n in USES)ITEMS[n].stats.push(['Uses',USES[n],'charge a minute']);
 const NOLEVEL=new Set(['Resources','Parts','Planet cores','Your bodies','Relighting a star']),SINGLE=new Set(['Mining bomb','Seed pod']);
 const hasLevels=n=>!NOLEVEL.has(ITEMS[n].cat)&&!SINGLE.has(n);
