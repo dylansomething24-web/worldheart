@@ -99,6 +99,7 @@ Quantum atom splicer|5|Mind forge|4 Storm bottle, 2 Star glass, 4 Thinking core,
 Core drainer|5|Mind forge|3 Core cage, 6 Titanium bar, 4 Pump, 2 Thinking core|1|Pulls the heart out of a planet or moon. There's no undoing it.|Makes:2500:charge a minute;Drains:1:core ember an hour`,
 Storage:`
 Warehouse|1|Workbench|3 Frame, 10 Brick|1|Everything goes through here before it goes anywhere else.|Holds:200:items
+Machine warehouse|1|Workbench|3 Frame, 6 Plate|1|Keeps the machines and robots you aren't using, just as you left them.|Fits:4:machines
 Battery warehouse|1|Workbench|2 Frame, 4 Battery, 4 Wire|1|Holds power until it's sent out. Drained batteries come back to refill.|Holds:300:charge
 Charging station|1|Workbench|1 Frame, 1 Battery, 3 Wire|1|Robots come here when they run low.|Charges:20:charge a minute;Fits:1:robots
 Tank farm|3|Workshop|4 Aluminum bar, 4 Pipe, 1 Pump|1|Holds water and gas.|Holds:500:units
@@ -117,8 +118,8 @@ Cart|1|Robot bay|2 Frame, 1 Motor, 4 Gear, 2 Battery|1|Four wheels and a flat be
 Truck|2|Workshop|4 Steel bar, 2 Motor, 4 Bearing, 1 Circuit board, 2 Battery|1|Carries real weight over rough ground.|Carries:150:items;Range:150:tiles
 Hover truck|4|Factory|4 Living plate, 4 Cold magnet, 1 Processor, 2 Lithium cell|1|Floats over canyons that stop wheels.|Carries:300:items;Range:500:tiles
 Lander|2|Workshop|6 Aluminum bar, 4 Steel bar, 2 Oxygen tank, 2 Circuit board, 6 Battery|1|Your first ride off the planet. Gets you to the moon and back.|Carries:100:items;Trips:1:a charge
-Cargo ship|3|Factory|8 Titanium bar, 4 Heat shell, 6 Fuel can, 2 Processor|1|Moves robots, vehicles and materials between planets. Buildings stay behind.|Carries:1000:items;Fits:6:robots
-Star ship|5|Mind forge|8 Living plate, 4 Storm bottle, 4 Thinking core, 4 Star glass|1|Leaves the solar system.|Carries:5000:items;Fits:30:robots`,
+Cargo ship|3|Factory|8 Titanium bar, 4 Heat shell, 6 Fuel can, 2 Processor|1|Moves materials between planets. Buildings and robots stay behind.|Carries:1000:items
+Star ship|5|Mind forge|8 Living plate, 4 Storm bottle, 4 Thinking core, 4 Star glass|1|Leaves the solar system.|Carries:5000:items`,
 Healing:`
 Air machine|2|Workshop|6 Steel bar, 4 Pump, 4 Oxygen tank, 2 Circuit board|1|Breathes for a whole planet. Clean air spreads slowly from where it stands.|Spreads:2:tiles a minute
 Water maker|2|Workshop|4 Aluminum bar, 3 Pump, 2 Water tank|1|Melts ice into streams. Once it flows, water mills can turn.|Fills:3:tiles a minute
