@@ -13,7 +13,7 @@ const HUB=['Solar panel','Battery warehouse'],POWERED=[...HUB,...Object.keys(OWN
 const REPAIR=[['Motor',1],['Gear',2],['Wire',4]]; // what the first wreck needs to run again
 const LOOT=[[['Chip',3]],[['Motor',2]],[['Battery',3]],[['Frame',2],['Plate',2]]];
 // things you have to learn about first, no matter what materials you have found
-const GATE={Workshop:S=>!!S.had.knowShop,Scout:S=>!!S.had.heard,Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far,'Moon body':S=>!!S.had.moon,Lander:S=>S.goal>=35||!!S.had.Lander};
+const GATE={Workshop:S=>!!S.had.knowShop,Scout:S=>!!S.had.heard,Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far,'Moon body':S=>!!S.had.moon,Lander:S=>S.goal>=35||!!(S.had['Oxygen tank']||S.had.Lander)};
 // Studying one kind of machine opens levels 4 to 6 for all of that kind. It takes a workshop with power.
 const STUDY=[['Steel bar',4],['Chip',2]],STUDY2=[['Titanium bar',4],['Circuit board',2]],STUDYMIN=2,HOT=['Sun forge','Smelter'];
 // ---- places. S always holds one place in full: the one you're looking at. The others wait in S.away and take turns being
