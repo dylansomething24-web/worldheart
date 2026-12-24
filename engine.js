@@ -76,13 +76,19 @@ function canMake(S,n,most=50){const v0=virt(S);let c=0;while(c<most){const v={..
 function short(S,list){const v=virt(S),r=new Set();list.forEach(([n,q])=>{req(v,n,q);raws(n).concat(I[n].rec.length?[]:n).forEach(a=>r.add(a))});return[...r].filter(a=>v[a]<0).map(a=>[a,-v[a]])}
 const canPay=(S,c)=>c.every(([a,q])=>has(S,a)>=q);
 const pay=(S,c)=>c.forEach(([a,q])=>S.st[a]-=q);
-const make=(S,n,c=1)=>order(S,[[n,c+Math.max(0,virt(S)[n]||0)]]);
+// Puts exactly this many more in line, plus whatever goes into them that you don't already have coming.
+function make(S,n,c=1){const v=virt(S),k=Math.ceil(c/I[n].makes),put=(n,c)=>{const e=S.q.find(e=>e.n==n);if(e)e.c+=c;else S.q.push({n,c})};for(const a in v)v[a]=Math.max(0,v[a]);I[n].rec.forEach(([a,q])=>req(v,a,q*k,put));put(n,k);const e=S.q.find(e=>e.n==n);e.m=Math.min(e.m||0,e.c-k)+k}
+// (m on an order is how many you asked for by name, so cancelling something else never takes those.)
+// Takes parts back out of the line, along with the in-between parts only they needed. What the workshop asked for stays.
+function unline(S,n,k){const e=S.q.find(e=>e.n==n);if(!e||k<=0)return;e.c-=k;if(e.w>e.c)e.w=e.c;if(e.c<=0)S.q.splice(S.q.indexOf(e),1);I[n].rec.forEach(([a,q])=>spare(S,a,q*k))}
+function spare(S,n,q){const e=S.q.find(e=>e.n==n);if(e)unline(S,n,Math.min(e.c-Math.min(e.c,(e.w||0)+(e.m||0)),Math.floor(Math.min(q,virt(S)[n]||0)/I[n].makes)))}
+const unmake=(S,n,c=1)=>{const e=S.q.find(e=>e.n==n);if(!e)return;const k=Math.min(e.c,Math.ceil(c/I[n].makes));e.m=Math.max(0,Math.min(e.m||0,e.c)-k);unline(S,n,k)};
 function plan(S,n,up,id){if(up&&S.plans.some(x=>x.id==id))return;const p={n,...(up?{up,id}:{})};order(S,planCost(p));S.plans.push(p)}
 function planFix(S){if(S.plans.some(p=>p.fix))return;const p={n:'Workshop',fix:1};order(S,REPAIR);S.plans.push(p)}
 function planSonar(S){if(S.plans.some(p=>p.sn))return;const p={n:'Sonar',sn:1};order(S,SONAR2);S.plans.push(p)}
 function betterSonar(S){if(!S.p.sonar||S.p.sl>1)return'Nothing to improve';if(!canPay(S,SONAR2))return'Not enough parts yet';pay(S,SONAR2);S.plans=S.plans.filter(p=>!p.sn);S.p.sl=2;ev(S,'built','Your sonar hears farther now');return null}
 function planStudy(S,n){if(S.plans.some(p=>p.st))return;const p={n,st:(S.know[n]||0)+1};order(S,planCost(p));S.plans.push(p)}
-const unplan=(S,i)=>{S.plans.splice(i,1)};
+const unplan=(S,i)=>{const p=S.plans[i];if(!p)return;S.plans.splice(i,1);planCost(p).forEach(([a,q])=>spare(S,a,q))};
 const planReady=(S,p)=>canPay(S,planCost(p));
 function craft(S,dt){for(const at of ['Hands','Workbench','Sun forge','Smelter']){let rate=0;
   if(at=='Hands')rate=S.p.dark||S.fly&&S.fly.crew||!here(S)?0:30;else S.b.forEach(b=>{if(b.k==at)rate+=at=='Smelter'?(b.dead||!(b.ch>0)?0:stat(at,b.l,'Melts')):at=='Sun forge'?(sunOn(S,b)>.5?stat(at,b.l,'Melts'):0):stat(at,b.l,'Makes')});
@@ -389,6 +395,6 @@ function run(S,dt){while(dt>1e-9){const d=Math.min(dt,1/600);step(S,d);dt-=d}}
 // ---- saving. Never change what an old save means: raise SAVE_V and convert here.
 const pack=S=>JSON.stringify(S,(k,v)=>k[0]=='_'?undefined:v);
 function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];for(const r of S.r)if(!r.s&&r.auto==null){r.auto=true;if(r.mode!='n')r.from=0}for(const n in S.away)for(const r of S.away[n].r)if(!r.s&&r.auto==null)r.auto=true;oldGoals(S);S.v=Math.max(S.v||1,SAVE_V);return S}
-const G={W,C,R,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,studyCost,PLACES,rad,here,visit,anyB,high,sunOn,launch,kit,holdL,newMoon,HARD,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,GO,ENDS,SIGNAL,goalsNow,wall,SONAR2,planSonar,betterSonar,sees,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
+const G={W,C,R,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,studyCost,PLACES,rad,here,visit,anyB,high,sunOn,launch,kit,holdL,newMoon,HARD,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,GO,ENDS,SIGNAL,goalsNow,wall,SONAR2,planSonar,betterSonar,sees,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,unmake,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
 if(typeof module!='undefined')module.exports=G;else root.G=G;
 })(this);
