@@ -1,6 +1,6 @@
 // Worldheart screen: drawing, touch, menus and saving. The rules live in engine.js.
 {
-const $=i=>document.getElementById(i),VERSION='Early version 22',KEY='worldheart-save',{W,C}=G;
+const $=i=>document.getElementById(i),VERSION='Early version 23',KEY='worldheart-save',{W,C}=G;
 const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),f1=v=>v>=100?Math.round(v).toLocaleString():(Math.round(v*10)/10).toString();
 const cv=$('c'),g=cv.getContext('2d');let S,savedAt=0,cam={x:C,y:C,z:42,follow:true},mode=null,sheet=null,sel=null,fx=[],T=0,vw=0,vh=0,dpr=1,wantCloud=false,cloud=null,holdSheet=false;
 const readLocal=()=>{try{const o=JSON.parse(localStorage.getItem(KEY));return o&&o.txt?o:null}catch{return null}};
