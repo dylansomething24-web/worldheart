@@ -257,7 +257,9 @@ function ping(S){const p=S.p;if(!p.sonar||p.dark||!here(S))return'';if(p.ch<PING
 // it arrives, fullest first, and never to one another hauler already has covered.
 const wireless=(S,m)=>{const n=netOf(S,m);return!n||!n.b.some(b=>HUB.includes(b.k))};
 const bank=S=>nets(S).find(n=>stored(n)>12&&n.b.some(b=>b.k=='Battery warehouse'));
-function pickMiner(S,r,cp){let best=null,bs=-1e9;const s=near(r,stores(S)),home=Math.hypot(s.x+.5-r.x,s.y+.5-r.y)<1.6;const most=cp;for(const m of S.b){if(!digs(m))continue;const cp=Math.min(most,dst(m,'Holds'));if(!(cap(S)-has(S,m.res)>=(m.empty?Math.min(cp,Math.floor(m.buf||0)):cp)))continue;
+// room left for an ore, counting what's already on its way. A trip is worth it from LEAST up, even if it isn't a whole load
+const LEAST=10,space=(S,n,r)=>cap(S)-has(S,n)-S.r.reduce((a,o)=>a+(o!=r&&o.res==n?o.n||0:0),0);
+function pickMiner(S,r,cp){let best=null,bs=-1e9;const s=near(r,stores(S)),home=Math.hypot(s.x+.5-r.x,s.y+.5-r.y)<1.6;const most=cp;for(const m of S.b){if(!digs(m))continue;const cp=Math.min(most,dst(m,'Holds'));if(!(space(S,m.res,r)>=Math.min(LEAST,cp,m.empty?Math.max(1,Math.floor(m.buf||0)):cp)))continue;
   const others=S.r.filter(o=>o!=r&&!o.s&&!o.dead&&!o.n&&(o.from||o.tgt)==m.id),av=Math.floor(m.buf||0)-others.reduce((a,o)=>a+Math.round(stat(kind(o),o.l,'Carries')),0),d=Math.hypot(m.x+.5-r.x,m.y+.5-r.y)/66;
   const ready=av+(m.on?dst(m,'Digs')*d:0)>=cp||m.empty&&av>0,feed=!others.length&&!m.empty&&m.ch<2&&wireless(S,m)&&(r.pw||home&&bank(S));if(!ready&&!feed)continue;
   const v=(m.buf||0)/dst(m,'Holds')*2+(feed?1:0)+d*(r.c?2:-2);if(v>bs){bs=v;best=m}}
@@ -265,7 +267,7 @@ function pickMiner(S,r,cp){let best=null,bs=-1e9;const s=near(r,stores(S)),home=
 // about how many haulers it takes to keep every miner emptied, from how fast they dig and how far they are
 function hauling(S){const l=S.r.filter(r=>!r.s&&(r.auto||r.from)),ms=S.b.filter(b=>digs(b)&&!b.empty),cp=l.length?l.reduce((a,r)=>a+Math.round(stat(kind(r),r.l,'Carries')),0)/l.length:10;
  const need=ms.reduce((a,m)=>{const s=near({x:m.x+.5,y:m.y+.5},stores(S));return a+dst(m,'Digs')*2*Math.hypot(s.x-m.x,s.y-m.y)/66/cp},0);
- return{miners:ms.length,have:l.length,need:ms.length?Math.max(1,Math.ceil(need)):0,resting:l.filter(r=>r.act=='rest').length,full:ms.filter(m=>m.full&&has(S,m.res)<cap(S)).length,noroom:[...new Set(ms.filter(m=>has(S,m.res)>=cap(S)).map(m=>m.res))]}}
+ return{miners:ms.length,have:l.length,need:ms.length?Math.max(1,Math.ceil(need)):0,resting:l.filter(r=>r.act=='rest').length,full:ms.filter(m=>m.full&&cap(S)-has(S,m.res)>=LEAST).length,noroom:[...new Set(ms.filter(m=>cap(S)-has(S,m.res)<LEAST).map(m=>m.res))]}}
 function haulers(S,dt){const chargers=S.b.filter(b=>b.k=='Charging station'||b.k=='Robot bay');
  for(const r of S.r){const full=stat(kind(r),r.l,'Runs');r.act=null;if(r.ch<=0){if(!r.dead){r.dead=true;S.stat.outages++;S.year.outages++;ev(S,'dead',`A ${kind(r).toLowerCase()} ran out of power`,{id:r.id})}continue}r.dead=false;if(r.s){scout(S,r,dt,chargers,full);continue}
   let m=S.b.find(b=>b.id==r.from);const sp=r.c&&r.fol?3:1.1*(1+wearAt(S,r.x,r.y)/100);
@@ -280,7 +282,7 @@ function haulers(S,dt){const chargers=S.b.filter(b=>b.k=='Charging station'||b.k
   if(pool&&!r.n){m=S.b.find(b=>b.id==r.tgt&&digs(b));if(!m){m=pickMiner(S,r,cp);r.tgt=m?m.id:0}if(!m){if(r.ch<full*.75&&live.length)r.chg=true;else if(mv(near(r,stores(S))))r.act='rest';continue}}
   if(!m&&!r.n)continue;
   if(!r.n){if(r.mode=='n'&&r.left<=0){r.from=0;r.auto=true;ev(S,'info','A hauler finished its job and went back to helping everywhere.');continue}
-   if(mv(m)){if(r.pw){const k=Math.min(r.pw,OWN.Miner-(m.ch||0));m.ch=(m.ch||0)+k;r.pw=0}const most=Math.min(cp,dst(m,'Holds')),want=!pool&&r.mode=='n'?Math.min(most,r.left):most,av=Math.floor(m.buf||0);r.act='wait';if(av>=want||av>0&&(!pool&&!r.full||m.empty)){const g=Math.min(want,av);m.buf-=g;r.n=g;r.res=m.res;r.tgt=0}else if(pool&&av+(m.on?dst(m,'Digs')*.4:0)<want)r.tgt=0}}
+   if(mv(m)){if(r.pw){const k=Math.min(r.pw,OWN.Miner-(m.ch||0));m.ch=(m.ch||0)+k;r.pw=0}const most=Math.min(cp,dst(m,'Holds')),want=!pool&&r.mode=='n'?Math.min(most,r.left):most,av=Math.floor(m.buf||0);r.act='wait';if(av>=want||av>0&&(!pool&&!r.full||m.empty)){const g=Math.min(want,av,pool?Math.max(0,space(S,m.res,r)):want);if(!g){r.tgt=0;continue}m.buf-=g;r.n=g;r.res=m.res;r.tgt=0}else if(pool&&av+(m.on?dst(m,'Digs')*.4:0)<want)r.tgt=0}}
   else if(mv(near(r,stores(S)))){const g=!m||m.res!=r.res?r.n:Math.min(r.n,Math.max(0,cap(S)-has(S,r.res)));if(g){add(S,r.res,g);r.n-=g;S.stat.hauled+=g;if(m&&r.mode=='n')r.left-=g}
    if(r.n)r.act='wait';else if(m){ // carry charge out to a miner that has no cable
     const net=netOf(S,m);if(net&&!r.pw&&wireless(S,m)){const n=bank(S);if(n)r.pw=drain(n,10)}}}}}
