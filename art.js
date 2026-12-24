@@ -77,7 +77,7 @@ function icon(g,n,s,t=0){const r=Object.entries({s:'Stone',i:'Iron ore',c:'Coppe
  else if(n=='Circuit board'){box(g,-s*.36,-s*.3,s*.72,s*.6,s*.04,'#1f5a48');for(const[p,q,r,o]of[[-.28,-.2,-.02,-.2],[-.02,-.2,-.02,.02],[.1,.18,.28,.18],[.28,.18,.28,-.16],[-.28,.2,-.1,.2]])line(g,'#e0b050',s*.03,[p*s,q*s],[r*s,o*s]);box(g,-s*.14,-s*.08,s*.24,s*.2,s*.02,'#122423');for(const x of[-.28,.2])box(g,x*s,-s*.06,s*.09,s*.13,s*.01,'#b79fd6')}
  else if(n=='Wire'){for(let i=0;i<3;i++){g.strokeStyle='#e0905c';g.lineWidth=s*.07;g.beginPath();g.ellipse(0,s*(.16-i*.14),s*.28,s*.13,0,0,7);g.stroke()}}
  else if(n=='Chip'){for(let i=0;i<4;i++)line(g,'#e0b050',s*.04,[-s*.34,s*(-.18+i*.12)],[s*.34,s*(-.18+i*.12)]);box(g,-s*.24,-s*.26,s*.48,s*.52,s*.04,'#2f5f5a');box(g,-s*.1,-s*.12,s*.2,s*.24,s*.02,'#8ff0c0')}
- else if(n=='Battery'){box(g,-s*.08,-s*.38,s*.16,s*.1,s*.02,'#c9cfcd');box(g,-s*.2,-s*.3,s*.4,s*.64,s*.06,'#3b4a4c');box(g,-s*.14,-s*.02,s*.28,s*.3,s*.03,'#69dfc0')}
+ else if(n=='Battery'||n=='Empty battery'){box(g,-s*.08,-s*.38,s*.16,s*.1,s*.02,'#c9cfcd');box(g,-s*.2,-s*.3,s*.4,s*.64,s*.06,'#3b4a4c');box(g,-s*.14,-s*.02,s*.28,s*.3,s*.03,n=='Battery'?'#69dfc0':'#1d2a2b')}
  else if(n=='Motor'){box(g,-s*.3,-s*.2,s*.46,s*.4,s*.08,'#8d5641');for(let i=0;i<3;i++)line(g,'#d27a4c',s*.04,[-s*.2+i*s*.13,-s*.18],[-s*.2+i*s*.13,s*.18]);box(g,s*.16,-s*.05,s*.2,s*.1,s*.02,'#c9cfcd')}
  else if(n=='Frame'){for(const[a,b,c,d]of[[-.3,-.3,.3,-.3],[.3,-.3,.3,.3],[.3,.3,-.3,.3],[-.3,.3,-.3,-.3],[-.3,-.3,.3,.3]])line(g,'#b0a196',s*.08,[a*s,b*s],[c*s,d*s])}
  g.restore()}
