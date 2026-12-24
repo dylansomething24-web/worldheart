@@ -5,21 +5,21 @@ const D=typeof require!='undefined'?require('./data.js'):{ITEMS,CATS,costAt,stat
 const I=D.ITEMS,W=64,C=32,R=29,YEAR=200,SAVE_V=1;
 const RES={s:'Stone',i:'Iron ore',c:'Copper ore',a:'Sand',k:'Coal',l:'Aluminum ore',q:'Quartz',w:'Ice',t:'Titanium ore'};
 const PARTS=['Brick','Iron bar','Copper bar','Glass','Plate','Gear','Wire','Chip','Battery','Motor','Frame','Steel bar','Bearing','Aluminum bar','Pipe','Pump','Water tank','Wafer','Circuit board','Oxygen tank','Sensor','Titanium bar'];
-const BUILD=['Workbench','Sun forge','Solar panel','Miner','Warehouse','Machine warehouse','Battery warehouse','Charging station','Robot bay','Workshop','Smelter','Ice cutter','Water maker','Lander'];
+const BUILD=['Workbench','Sun forge','Solar panel','Miner','Warehouse','Machine warehouse','Battery warehouse','Charging station','Robot bay','Workshop','Smelter','Ice cutter','Water maker','Lander','Launch pad','Fuel maker'];
 const TOOLS=['Hand drill','Hand cart','Sonar'],BAY=['Hauler','Scout','Cart','Worker body','Moon body'],TOOLKEY={'Hand drill':'drill','Hand cart':'cart',Sonar:'sonar'};
-const STAGE=[...Object.values(RES),...PARTS,...TOOLS,...BUILD,...BAY];
-const OWN={Miner:6,'Robot bay':6,'Charging station':6,Workshop:6,Smelter:6,'Ice cutter':6,'Water maker':12,Lander:20}; // each machine's own small battery
+const FUEL='Rocket fuel',STAGE=[...Object.values(RES),...PARTS,FUEL,...TOOLS,...BUILD,'Spaceship',...BAY];
+const OWN={Miner:6,'Robot bay':6,'Charging station':6,Workshop:6,Smelter:6,'Ice cutter':6,'Water maker':12,'Fuel maker':12,Lander:20}; // each machine's own small battery
 const HUB=['Solar panel','Battery warehouse'],POWERED=[...HUB,...Object.keys(OWN)];
 const REPAIR=[['Motor',1],['Gear',2],['Wire',4]]; // what the first wreck needs to run again
 const LOOT=[[['Chip',3]],[['Motor',2]],[['Battery',3]],[['Frame',2],['Plate',2]]];
 // things you have to learn about first, no matter what materials you have found
-const GATE={'Machine warehouse':S=>!!(S.had.Warehouse||S.had['Machine warehouse']),Workshop:S=>!!S.had.knowShop,Scout:S=>!!(S.had.heard||S.had.Hauler),Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter||S.had.l3&&(S.had.shop||S.had.Workshop)),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far,'Moon body':S=>!!S.had.moon,Lander:S=>S.goal>=35||!!(S.had['Oxygen tank']||S.had.Lander)};
+const GATE={'Launch pad':S=>!!(S.had.tihome||S.found['Titanium bar']||S.had['Launch pad']),'Fuel maker':S=>!!S.had['Launch pad'],[FUEL]:S=>!!S.had['Fuel maker'],Spaceship:S=>!!S.had['Launch pad'],'Machine warehouse':S=>!!(S.had.Warehouse||S.had['Machine warehouse']),Workshop:S=>!!S.had.knowShop,Scout:S=>!!(S.had.heard||S.had.Hauler),Sonar:S=>!!(S.had.shop||S.had.Workshop),Cart:S=>!!(S.had.seam||S.had.Cart),Smelter:S=>!!(S.had.seam||S.had.Smelter||S.had.l3&&(S.had.shop||S.had.Workshop)),'Steel bar':S=>!!S.had.Smelter,Bearing:S=>!!S.had.Smelter,'Ice cutter':S=>!!S.far,'Moon body':S=>!!S.had.moon,Lander:S=>S.goal>=35||!!(S.had['Oxygen tank']||S.had.Lander)};
 // Studying one kind of machine opens levels 4 to 6 for all of that kind. It takes a workshop with power.
 const STUDY=[['Steel bar',4],['Chip',2]],STUDY2=[['Titanium bar',4],['Circuit board',2]],STUDYMIN=2,HOT=['Sun forge','Smelter'];
 // ---- places. S always holds one place in full: the one you're looking at. The others wait in S.away and take turns being
 // loaded so every place keeps running. S.p.on is where your body is. H is how high each tile is (0 pit to 4 peak, 2 is flat);
 // your first planet has none, so it's all flat. U is what lies under a tile once the top is dug out.
-const PLACES={home:{name:'Your planet',here:'your planet',R:29,day:10,night:5},moon:{name:'The moon',here:'the moon',R:19,day:12,night:8}};
+const PLACES={home:{name:'Your planet',here:'your planet',R:29,day:10,night:5,fuel:20},moon:{name:'The moon',here:'the moon',R:19,day:12,night:8,fuel:10}};
 const LOCAL=['mt','T','A','A0','H','U','see','wear','scan','deep','water','far','b','r','st','q','plans','pr','wasNight','warned','o0','_nets','_cab','_used','_f','_onHands','_onWorkbench','_onSun forge','_onSmelter','_wantSmelter'];
 const place0=S=>PLACES[S.at||'home'],rad=S=>place0(S).R,here=S=>(S.p.on||'home')==(S.at||'home');
 function visit(S,to){if(to==S.at||!S.away[to])return;const a={},b=S.away[to];for(const k of LOCAL){a[k]=S[k];S[k]=b[k]}delete S.away[to];S.away[S.at]=a;S.at=to}
@@ -63,7 +63,9 @@ const add=(S,n,q)=>{S.st[n]=has(S,n)+q;if(q>0)find(S,n)};
 const rawOf={};const raws=n=>rawOf[n]=rawOf[n]||D.total([[n,1]]).raw.map(x=>x[0]);
 const known=(S,n)=>GATE[n]&&!GATE[n](S)?false:!!(S.found[n]||I[n].rec.length&&raws(n).every(a=>S.found[a])&&(I[n].at=='Hands'||S.had[I[n].at]||I[n].at=='Workshop'&&S.had.shop));
 const SONAR2=[['Steel bar',4],['Chip',3],['Battery',1]]; // a better sonar hears aluminum, quartz and ice
-const planCost=p=>p.sn?SONAR2:p.st?(p.st>1?STUDY2:STUDY):p.fix?REPAIR:p.up?D.costAt(p.n,p.up):I[p.n].rec;
+// a spaceship goes together on a launch pad, piece by piece. Fuel to lift off depends on the place (PLACES fuel).
+const SHIP=[['Hull',[['Titanium bar',12],['Frame',6]],'Holds the cargo.'],['Engine',[['Titanium bar',8],['Pump',4],['Pipe',6]],'Gets you off the ground.'],['Cabin',[['Titanium bar',4],['Oxygen tank',4],['Glass',6]],'Protects you on the trip.'],['Brain',[['Circuit board',4],['Sensor',2]],'Finds the way.']];
+const planCost=p=>p.sp!=null?SHIP[p.sp][1]:p.sn?SONAR2:p.st?(p.st>1?STUDY2:STUDY):p.fix?REPAIR:p.up?D.costAt(p.n,p.up):I[p.n].rec;
 // what you will have once everything in line is made, minus what your plans will use
 function virt(S){const v={...S.st};for(const o of here(S)?[S.p,...S.r]:S.r)for(const n in o.bag)v[n]=(v[n]||0)+o.bag[n];
  S.q.forEach(({n,c})=>{v[n]=(v[n]||0)+c*I[n].makes;I[n].rec.forEach(([a,q])=>v[a]=(v[a]||0)-q*c)});S.plans.forEach(p=>planCost(p).forEach(([a,q])=>v[a]=(v[a]||0)-q));return v}
@@ -98,6 +100,8 @@ function plan(S,n,up,id){if(up&&S.plans.some(x=>x.id==id))return;const p={n,...(
 function planFix(S){if(S.plans.some(p=>p.fix))return;const p={n:'Workshop',fix:1};order(S,REPAIR);S.plans.push(p)}
 function planSonar(S){if(S.plans.some(p=>p.sn))return;const p={n:'Sonar',sn:1};order(S,SONAR2);S.plans.push(p)}
 function betterSonar(S){if(!S.p.sonar||S.p.sl>1)return'Nothing to improve';if(!canPay(S,SONAR2))return'Not enough parts yet';pay(S,SONAR2);S.plans=S.plans.filter(p=>!p.sn);S.p.sl=2;ev(S,'built','Your sonar hears farther now');return null}
+function planPiece(S,b,i){if(S.plans.some(p=>p.id==b.id&&p.sp==i))return;order(S,SHIP[i][1]);S.plans.push({n:'Spaceship',sp:i,id:b.id})}
+function fitPiece(S,b,i){if(b.k!='Launch pad'||(b.pc||{})[i])return'That piece is already on';const c=SHIP[i][1];if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>!(p.id==b.id&&p.sp==i));b.pc={...b.pc,[i]:1};if(SHIP.every((x,k)=>b.pc[k])){const first=!S.had.Spaceship;delete b.pc;Object.assign(b,{k:'Spaceship',l:1,load:{}});S.had.Spaceship=1;find(S,'Spaceship');ev(S,'built','Your spaceship is finished',{n:'Spaceship',first})}else ev(S,'built',SHIP[i][0]+' fitted');return null}
 function planStudy(S,n){if(S.plans.some(p=>p.st))return;const p={n,st:(S.know[n]||0)+1};order(S,planCost(p));S.plans.push(p)}
 const unplan=(S,i)=>{const p=S.plans[i];if(!p)return;S.plans.splice(i,1);planCost(p).forEach(([a,q])=>spare(S,a,q))};
 const planReady=(S,p)=>canPay(S,planCost(p));
@@ -123,7 +127,7 @@ function power(S,dt){S._fi=0;for(const n of nets(S)){let gen=0;n.b.forEach(b=>{i
   for(const b of n.b)if(HUB.includes(b.k)&&pool>0){const k=Math.min(pool,holds(b)-(b.ch||0));b.ch=(b.ch||0)+k;pool-=k}
   if(S.mt)fillUp(S,n,dt);
   const e=n.new?1:1-Math.exp(-dt*6);n.new=0;n.in+=(gen/dt-n.in)*e;n.out+=(out/dt-n.out)*e}}
-const uses=b=>digs(b)?dst(b,'Uses'):b.k=='Robot bay'?(b.job?5:0):['Workshop','Smelter','Water maker'].includes(b.k)?stat(b.k,b.l,'Uses'):0;
+const uses=b=>digs(b)?dst(b,'Uses'):b.k=='Robot bay'?(b.job?5:0):['Workshop','Smelter','Water maker','Fuel maker'].includes(b.k)?stat(b.k,b.l,'Uses'):0;
 const baySpeed=l=>[1,1,1.3,1.6,2.2,2.8,3.5,5,6.5,8][l]; // a better robot bay builds faster
 const burn=S=>S.b.reduce((a,b)=>a+(b.on?uses(b):0),0)+S.r.filter(r=>r.ch>0&&(r.from||r.tgt||r.act=='walk')).length;
 function outlook(S){let left=0,makes=0;nets(S).forEach(n=>{left+=stored(n);n.b.forEach(b=>{if(OWN[b.k])left+=b.ch||0;if(b.k=="Solar panel")makes+=stat(b.k,b.l,'Makes')*sunOn(S,b)})});const u=burn(S);return{left,makes,uses:u,lasts:u>0?left/u:Infinity}}
@@ -150,7 +154,7 @@ function learnShop(S){S.had.knowShop=1;S.plans=S.plans.filter(p=>!p.fix);find(S,
 const SHED='Machine warehouse',fits=b=>Math.floor(stat(SHED,b.l,'Fits')+1e-6),inside=b=>b.in||[],sheds=S=>S.b.filter(b=>b.k==SHED);
 const shedOf=(S,id)=>sheds(S).find(b=>inside(b).some(o=>o.id==id));
 const overfull=(S,less,more=0)=>Object.keys(S.st).some(n=>has(S,n)>cap(S)-less+more),adds=b=>Math.round(stat('Warehouse',b.l,'Holds')/2);
-function cantStow(S,o,swap){if(o.k&&!I[o.k]||['Pile','Lander',SHED].includes(o.k))return'That has to stay where it is';if(!o.k&&o.dead)return'It’s out of power. Bring it a battery first';if(o.job)return'It’s still building something';if(o.body)return'Your new body is waiting inside. Switch into it first';
+function cantStow(S,o,swap){if(o.k&&!I[o.k]||['Pile','Lander','Launch pad','Spaceship',SHED].includes(o.k))return'That has to stay where it is';if(!o.k&&o.dead)return'It’s out of power. Bring it a battery first';if(o.job)return'It’s still building something';if(o.body)return'Your new body is waiting inside. Switch into it first';
  if(swap)return null;if(o.k=='Warehouse'&&overfull(S,adds(o)))return'It’s holding things your base has no other room for';if(!sheds(S).length)return'Build a machine warehouse first';if(!sheds(S).some(b=>inside(b).length<fits(b)))return'No room. Upgrade your machine warehouse or build another';return null}
 // takes ore out and drops routes and upgrade plans, so what goes in is only the machine itself
 function clear(S,o,to){if(o.buf){add(S,o.res,o.buf);o.buf=0}if(o.n){add(S,o.res,o.n);o.n=0}if(o.bag){for(const n in o.bag)add(S,n,o.bag[n]);o.bag={}}o.on=false;
@@ -166,7 +170,9 @@ function swap(S,b){const o=better(S,b);if(!o)return'Nothing better stored';const
 // miners and ice cutters with nothing at all left in reach, not even something too hard for them
 const spent=S=>S.b.filter(b=>digs(b)&&!oreNear(S,b,null,true).length);
 function packUp(S){let n=0;for(const b of spent(S))if(!stow(S,b))n++;return n}
-function takeDown(S,b){if(inside(b).length)return'Empty it first. There are machines inside';if(!I[b.k]||b.k=='Pile'||b.k=='Lander'&&(S.at!='home'||S.p.on!='home'))return;if(b.fixed&&!S.had.knowShop)learnShop(S);I[b.k].rec.forEach(([a,q])=>{const k=a=='Battery'?q:Math.floor(q/2);add(S,a,k);if(a=='Battery')emptied(S,k)});if(b.buf)add(S,b.res,Math.min(b.buf,Math.max(0,cap(S)-has(S,b.res))));S.b=S.b.filter(x=>x!=b);S.r.forEach(r=>{if(r.from==b.id){r.from=0;r.auto=true}});S.plans=S.plans.filter(p=>p.id!=b.id);if(S.p.job&&S.p.job.id==b.id)S.p.job=null;S._nets=null}
+// what went into building it, before upgrades. A finished ship has its launch pad in it too.
+const madeOf=b=>[...I[b.k].rec,...(b.k=='Spaceship'?I['Launch pad'].rec:SHIP.flatMap((x,i)=>b.pc&&b.pc[i]?x[1]:[]))];
+function takeDown(S,b){if(inside(b).length)return'Empty it first. There are machines inside';if(!I[b.k]||b.k=='Pile'||b.k=='Lander'&&(S.at!='home'||S.p.on!='home'))return;if(b.fixed&&!S.had.knowShop)learnShop(S);madeOf(b).forEach(([a,q])=>{const k=a=='Battery'?q:Math.floor(q/2);add(S,a,k);if(a=='Battery')emptied(S,k)});if(b.buf)add(S,b.res,Math.min(b.buf,Math.max(0,cap(S)-has(S,b.res))));S.b=S.b.filter(x=>x!=b);S.r.forEach(r=>{if(r.from==b.id){r.from=0;r.auto=true}});S.plans=S.plans.filter(p=>p.id!=b.id);if(S.p.job&&S.p.job.id==b.id)S.p.job=null;S._nets=null}
 function tool(S,n){const c=I[n].rec;if(!canPay(S,c))return'Not enough parts yet';pay(S,c);S.plans=S.plans.filter(p=>p.n!=n);S.p[TOOLKEY[n]]=true;if(n=='Sonar')seams(S);S.had[n]=1;find(S,n);ev(S,'built',n+' made');return null}
 function startBay(S,b,n){if(b.job)return'The bay is already building something';if(!canPay(S,I[n].rec))return'Not enough parts yet';pay(S,I[n].rec);const i=S.plans.findIndex(p=>p.n==n&&!p.up&&!p.st);if(i>=0)S.plans.splice(i,1);b.job={n,left:n=='Moon body'?2:n=='Worker body'?1.5:.5};return null}
 
@@ -183,7 +189,9 @@ function shopWork(S,b){const v=virt(S);let why=null;const say=m=>{why=why||m};
  for(const[n,t]of l){if(HOT.includes(I[n].at)){forge(n,Math.min(10,Math.min(t,top)-has(S,n)));continue}const r=next(n);if(r){b._why=null;return r}}
  b._why=ord.length||Object.values(b.keep||{}).some(t=>t>0)?why||'Everything is stocked':'Nothing picked yet';return null}
 // Water only goes where the ground is completely dug out and nothing stands on it, nearest to the machine first.
-const ICE=3,hole=(S,b)=>{let best=null,bd=1e9;for(let k=0;k<W*W;k++)if(S.T[k]!='.'&&S.A[k]<=0&&!S.water[k]&&S.see[k]&&!at(S,k%W,k/W|0)){const d=Math.hypot(k%W-b.x,(k/W|0)-b.y);if(d<bd){bd=d;best=k}}return best};
+const ICE=3,SPARE=20,spareIce=b=>b.rs??SPARE,lake=(S,b)=>{let best=null,bd=1e9;for(const k in S.water){const d=Math.hypot(k%W-b.x,(k/W|0)-b.y);if(d<bd){bd=d;best=+k}}return best};
+const hole=(S,b)=>{let best=null,bd=1e9;for(let k=0;k<W*W;k++)if(S.T[k]!='.'&&S.A[k]<=0&&!S.water[k]&&S.see[k]&&!at(S,k%W,k/W|0)){const d=Math.hypot(k%W-b.x,(k/W|0)-b.y);if(d<bd){bd=d;best=k}}return best};
+const FUELS=20; // how much fuel a fuel maker keeps ready until you change it
 function machines(S,dt){for(const b of S.b){
   if(digs(b)){let ore=oreNear(S,b,b.res);
     // out of one ore: once it has been emptied, it moves on to whatever else it can reach
@@ -201,8 +209,10 @@ function machines(S,dt){for(const b of S.b){
   else if(b.k=='Smelter'){const want=!!S._wantSmelter,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
     if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A smelter ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt)}}
   else if(b.k=='Lander'){b.ch=Math.min(OWN.Lander,(b.ch||0)+4*sunOn(S,b)*dt);b.dead=false;b.on=b.ch>=OWN.Lander-.01}
-  else if(b.k=='Water maker'){b._t=(b._t||0)-dt;if(b._t<=0){b._t=.05;b._to=hole(S,b)}const want=has(S,'Ice')>=ICE&&b._to!=null,was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
-    if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A water maker ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat(b.k,b.l,'Fills')*dt;while(b.acc>=1&&b._to!=null&&has(S,'Ice')>=ICE){b.acc--;S.st.Ice-=ICE;S.water[b._to]=1;delete S.wear[b._to];S.stat.lake++;if(S.stat.lake==1)ev(S,'find','Water. The first this planet has had in a very long time.');b._to=hole(S,b)}}}
+  else if(b.k=='Water maker'){b._t=(b._t||0)-dt;if(b._t<=0){b._t=.05;b._to=b.fz?lake(S,b):hole(S,b)}const can=()=>b._to!=null&&(b.fz?cap(S)-has(S,'Ice')>=ICE:has(S,'Ice')>=ICE+spareIce(b)),want=can(),was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
+    if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A water maker ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat(b.k,b.l,'Fills')*dt;while(b.acc>=1&&can()){b.acc--;if(b.fz){delete S.water[b._to];add(S,'Ice',ICE);b._to=lake(S,b);continue}S.st.Ice-=ICE;S.water[b._to]=1;delete S.wear[b._to];S.stat.lake++;if(S.stat.lake==1)ev(S,'find','Water. The first this planet has had in a very long time.');b._to=hole(S,b)}}}
+  else if(b.k=='Fuel maker'){const can=()=>has(S,'Ice')>=2&&has(S,FUEL)<Math.min(b.want??FUELS,cap(S)),want=can(),was=b.dead;if(b.ch<=0)b.dead=true;else if(b.ch>.6)b.dead=false;
+    if(b.dead&&!was&&b.ran&&want){S.stat.outages++;S.year.outages++;ev(S,'dead','A fuel maker ran out of power',{id:b.id})}b.on=want&&!b.dead;if(b.on){b.ran=1;b.ch=Math.max(0,b.ch-uses(b)*dt);b.acc=(b.acc||0)+stat(b.k,b.l,'Makes')*dt;while(b.acc>=1&&can()){b.acc--;S.st.Ice-=2;add(S,FUEL,1)}}}
   else b.on=b.k=='Charging station'?b.ch>0:true}}
 
 // ---- movement
@@ -243,14 +253,14 @@ function act(S,a,o){const p=S.p;if(a=='fly'){const e=launch(S,o,true);if(e)ev(S,
 // ---- the lander. It carries cargo either way, with you or without you. Its own panels refill it, so you can't get stranded.
 const FLIGHT=.14,KIT=['Solar panel','Solar panel','Solar panel','Miner','Workbench','Battery warehouse','Charging station'];
 const kit=()=>{const o={};KIT.forEach(n=>I[n].rec.forEach(([a,q])=>o[a]=(o[a]||0)+q));o.Battery+=2;return Object.entries(o)};
-const holdL=o=>Math.round(stat('Lander',o.l,'Carries'));
-function launch(S,o,crew){if(S.fly)return'It’s already on its way';if(!(o.ch>=OWN.Lander-.01))return'It’s still charging. It needs a full charge to lift off.';const to=S.at=='home'?'moon':'home';if(!crew&&!S.had.moon)return'Someone has to land it there the first time. That’s you.';if(crew&&!here(S))return'You’re not there';
+const holdL=o=>Math.round(stat(o.k,o.l,'Carries')),fuelFor=(S,at=S.at)=>PLACES[at].fuel,isShip=o=>o.k=='Spaceship';
+function launch(S,o,crew){if(S.fly)return S.fly.o==o?'It’s already on its way':'Something else is in the air. Wait for it to land.';if(isShip(o)){const n=fuelFor(S);if(has(S,FUEL)<n)return`It takes ${n} rocket fuel to lift off from here. You have ${has(S,FUEL)}.`}else if(!(o.ch>=OWN.Lander-.01))return'It’s still charging. It needs a full charge to lift off.';const to=S.at=='home'?'moon':'home';if(!crew&&!S.had.moon)return'Someone has to land it there the first time. That’s you.';if(crew&&!here(S))return'You’re not there';if(isShip(o)){S.st[FUEL]-=fuelFor(S);S.had.shipfly=1}
  let room=holdL(o),mt=0;const load={},B=o.load.Battery||0,E=o.load[EMPTY]||0;
  if(B+E){const q=Math.min(B+E,has(S,'Battery'),room),ch=charged(S);mt=Math.min(q,empties(S),Math.max(E,q-ch));if(q>0){load.Battery=q;S.st.Battery-=q;S.mt=(S.mt||0)-mt;room-=q}}
- for(const n in o.load){if(n=='Battery'||n==EMPTY)continue;const q=Math.min(o.load[n],has(S,n),room);if(q>0){load[n]=q;S.st[n]-=q;room-=q}}o.load={};o.ch=0;S.b=S.b.filter(b=>b!=o);S._nets=null;if(to=='moon'){o.hx=o.x;o.hy=o.y}S.fly={o,load,mt,to,left:FLIGHT,crew:!!crew};if(crew){S.p.job=null;S.p.act=null}ev(S,'launch',crew?'Lift off.':'The lander is on its way.');return null}
+ for(const n in o.load){if(n=='Battery'||n==EMPTY)continue;const q=Math.min(o.load[n],has(S,n),room);if(q>0){load[n]=q;S.st[n]-=q;room-=q}}o.load={};o.ch=0;S.b=S.b.filter(b=>b!=o);S._nets=null;if(to=='moon'){o.hx=o.x;o.hy=o.y}S.fly={o,load,mt,to,left:FLIGHT,crew:!!crew};if(crew){S.p.job=null;S.p.act=null}ev(S,'launch',crew?'Lift off.':`The ${low(o.k)} is on its way.`);return null}
 function land(S,dt){const f=S.fly;if(!f||(f.left-=dt)>0)return;S.fly=null;const first=f.to=='moon'&&!S.had.moon,from=S.at;if(first)S.away.moon=newMoon(S);visit(S,f.to);const o=f.o,pad=S.b.find(b=>b.k=='Pile');let x=f.to=='moon'?C+3:o.hx??C+4,y=f.to=='moon'?C-1:o.hy??C+2;if(at(S,x,y)||S.water[y*W+x]){let bd=1e9,bx=x,by=y;for(let k=0;k<W*W;k++){const i=k%W,j=k/W|0,d=Math.hypot(i-x,j-y);if(d<bd&&Math.hypot(i-C,j-C)<rad(S)-1&&!at(S,i,j)&&!S.water[k]&&(S.T[k]=='.'||S.A[k]<=0)){bd=d;bx=i;by=j}}x=bx;y=by}
  o.x=x;o.y=y;S.b.push(o);S._nets=null;look(S,x,y,6);let n=0;for(const k in f.load){add(S,k,f.load[k]);n+=f.load[k]}if(f.mt)S.mt=(S.mt||0)+f.mt;if(f.to=='home'&&(f.load['Titanium ore']||f.load['Titanium bar']))S.had.tihome=1;
- if(f.crew){S.p.on=f.to;S.p.x=x-.6;S.p.y=y+1.4;S._view=f.to}ev(S,'land',first?'You’re on the moon. It’s so quiet. Your cargo is on the ground beside you.':'The lander touched down'+(n?' with '+n+' things aboard.':'.'),{to:f.to,crew:f.crew});if(first)S.had.moon=1;if(!f.crew&&from!=f.to)visit(S,from)}
+ if(f.crew){S.p.on=f.to;S.p.x=x-.6;S.p.y=y+1.4;S._view=f.to}ev(S,'land',first?'You’re on the moon. It’s so quiet. Your cargo is on the ground beside you.':`The ${low(o.k)} touched down`+(n?' with '+n+' things aboard.':'.'),{to:f.to,crew:f.crew});if(first)S.had.moon=1;if(!f.crew&&from!=f.to)visit(S,from)}
 // The moon: craters inside craters, ridges, no copper, sand or coal. Titanium sits at the bottom of the deepest pits and under some aluminum.
 function newMoon(S){const r=rng(S.seed+4242),N=W*W,R=PLACES.moon.R,H=Array(N).fill(2),T=Array(N).fill('.'),U=Array(N).fill('.'),A=Array(N).fill(0),ds=(x,y,k)=>Math.hypot(k%W-x,(k/W|0)-y);
  for(let n=0;n<7;n++){const a=n*.9+r()*.5,d=8+r()*9,x=C+Math.cos(a)*d,y=C+Math.sin(a)*d*1,q=2.2+r()*1.6;for(let k=0;k<N;k++){const e=ds(x,y,k)+Math.sin(k%W*1.7+(k/W|0)*2.3)*.35;if(e<q)H[k]=Math.min(4,H[k]+1);if(e<q*.5)H[k]=Math.min(4,H[k]+1)}}
@@ -359,7 +369,7 @@ const GOALS=[
  ['ice','Cut some ice','It’s too hard for your hands. Put an ice cutter beside a frozen crater. A cable or a hauler can bring it power.',S=>S.stat.ice>0,S=>S.far,'Ice cutter'],
  ['board','Make a circuit board','Your workshop makes it. Open Make, then Electrical.',S=>S.found['Circuit board'],S=>known(S,'Circuit board')&&shopUp(S)],
  ['sky','Look at the sky','Tap Sky, in the corner of the map. You could reach some of that one day.',S=>S.had.sky,S=>S.had.heard&&S.found['Steel bar']],
- ['lake','Turn an empty mine into water','Build a water maker. It only fills ground you’ve completely dug out, so you won’t lose any ore.',S=>S.stat.lake>0,S=>S.found.Ice&&known(S,'Water maker'),'Water maker'],
+ ['lake','Turn an empty mine into water','Build a water maker. It only fills ground you’ve completely dug out, and it always leaves you some ice.',S=>S.stat.lake>0,S=>S.found.Ice&&known(S,'Water maker'),'Water maker'],
  ['oxygen','Make an oxygen tank','Your workshop makes it, from ice and pipe. Open Make, then Machine parts.',S=>S.found['Oxygen tank'],S=>S.found.Ice&&known(S,'Oxygen tank')&&shopUp(S)],
  ['lander','Build a lander','Open Build, then Travel. It charges itself in the sun, or faster with a cable.',S=>S.had.Lander,S=>known(S,'Lander'),'Lander'],
  ['moon','Fly to the moon','Tap the lander and pack a starter kit. There’s no copper, sand or coal up there.',S=>S.had.moon,S=>S.had.Lander],
@@ -368,6 +378,10 @@ const GOALS=[
  ['tihome','Bring titanium home','Tap the lander, load it up and send it. You don’t have to ride along.',S=>S.had.tihome,S=>S.had.moon&&S.found['Titanium ore']],
  ['tibar','Make a titanium bar','The smelter can melt it. Steel won’t take you much further than this will.',S=>S.found['Titanium bar'],S=>S.found['Titanium ore']&&S.had.Smelter],
  ['moonbody','Switch into a moon body','A robot bay builds it. It’s fast, and it can dig titanium by hand.',S=>S.p.body=='Moon body',S=>S.had.moon&&known(S,'Moon body')],
+ ['pad','Put down a launch pad','Open Build, then Travel. It works on either world, but a ship needs only half the fuel to leave the moon.',S=>S.had['Launch pad'],S=>S.had.tihome&&known(S,'Launch pad'),'Launch pad'],
+ ['ship','Build a spaceship','Tap the launch pad. The ship goes together one piece at a time, and it’s mostly titanium.',S=>S.had.Spaceship,S=>S.had['Launch pad']],
+ ['fuel','Make rocket fuel','Build a fuel maker. It splits ice into fuel, and it’s hungry for power.',S=>S.found[FUEL],S=>S.had['Launch pad'],'Fuel maker'],
+ ['shipfly','Take your ship up','Fly it between your two worlds. It carries far more than the lander.',S=>S.had.shipfly,S=>S.had.Spaceship],
  // these change with what you're doing and are never finished
  ['study',S=>`Study your ${many(studyNext(S))}`,S=>`You’ve taken one as far as you understand it. Tap it, then Study it. Your workshop needs power while you learn.`,null,S=>!!studyNext(S)],
  // only when there's nothing better to say
@@ -378,7 +392,7 @@ const GOALS=[
  ['made',S=>`Make ${step10(S.stat.made)} parts in all`,S=>`You’re at ${S.stat.made.toLocaleString('en-US')}. Bars and bricks count.`,null,S=>1,'',1],
  ['power',S=>`Make ${step10(S.stat.power)} charge in all`,S=>`You’re at ${Math.floor(S.stat.power).toLocaleString('en-US')}. More panels, better panels, or both.`,null,S=>1,'',1]];
 const step10=v=>{let p=100;for(;;p*=10)for(const m of[1,2.5,5])if(v<p*m)return(p*m).toLocaleString('en-US')};
-const SIGNAL={stone:'Good. Make power.',bench:'A table. Now you can make more than bricks.',forge:'The sun is enough for now.',ores:'You can see farther than you think.',drill:'Your hands were slow. The drill is not.',solar:'Power received. Thank you.',miner:'It digs while you do something else.',store:'Store more than you need.',house:'Room for what comes next.',bay:'Now make help.',hauler:'It is awake.',better:'Better. Again.',station:'Keep them running.',night:'You lasted the night.',body:'You are not finished.',signal:'There. Someone was here before you.',wreck:'Your choice. It was theirs once.',shop:'It remembers how to work.',scout:'See further.',scrap:'Nothing is wasted. Keep looking.',sonar:'Now listen to the ground.',seam:'It was waiting under there.',cart:'You can go farther now.',smelter:'Now the night works for you.',steel:'Harder than anything you started with.',bearing:'Smoother. It will last.',sonar2:'Now you hear all of it.',quartz:'New glass.',alu:'New metal.',ice:'Keep it. You will need it out there.',board:'Now you can think bigger.',sky:'You see them now. They have been waiting.',lake:'It remembers being wet.',oxygen:'You don’t breathe. Take it anyway.',lander:'It has been a long time since anything left.',moon:'You made it. I can hardly hear you.',moonsun:'Two lights in the dark now.',ti:'That is what I was hoping for.',tihome:'Carry it back.',tibar:'Look what you have become.',moonbody:'You could go farther than I ever saw.'};
+const SIGNAL={stone:'Good. Make power.',bench:'A table. Now you can make more than bricks.',forge:'The sun is enough for now.',ores:'You can see farther than you think.',drill:'Your hands were slow. The drill is not.',solar:'Power received. Thank you.',miner:'It digs while you do something else.',store:'Store more than you need.',house:'Room for what comes next.',bay:'Now make help.',hauler:'It is awake.',better:'Better. Again.',station:'Keep them running.',night:'You lasted the night.',body:'You are not finished.',signal:'There. Someone was here before you.',wreck:'Your choice. It was theirs once.',shop:'It remembers how to work.',scout:'See further.',scrap:'Nothing is wasted. Keep looking.',sonar:'Now listen to the ground.',seam:'It was waiting under there.',cart:'You can go farther now.',smelter:'Now the night works for you.',steel:'Harder than anything you started with.',bearing:'Smoother. It will last.',sonar2:'Now you hear all of it.',quartz:'New glass.',alu:'New metal.',ice:'Keep it. You will need it out there.',board:'Now you can think bigger.',sky:'You see them now. They have been waiting.',lake:'It remembers being wet.',oxygen:'You don’t breathe. Take it anyway.',lander:'It has been a long time since anything left.',moon:'You made it. I can hardly hear you.',moonsun:'Two lights in the dark now.',ti:'That is what I was hoping for.',tihome:'Carry it back.',tibar:'Look what you have become.',moonbody:'You could go farther than I ever saw.',pad:'Somewhere to leave from.',ship:'I had forgotten what they look like.',fuel:'Enough to leave. Keep enough to come back.',shipfly:'It flies. Now look further out.'};
 const GO=Object.fromEntries(GOALS.map((g,i)=>[g[0],{id:g[0],t:g[1],h:g[2],done:g[3],when:g[4],b:g[5],f:g[6]||0,i}]));
 const owned=S=>{const m={};for(const o of[...S.b,...S.r,...Object.values(S.away).flatMap(a=>[...a.b,...a.r])]){const n=kind(o);if(D.ITEMS[n]&&D.hasLevels(n))m[n]=Math.max(m[n]||0,o.l)}return m};
 // What stands between this machine and its next level: the goal that gets you past it. Null when nothing does, or nothing can yet.
@@ -432,6 +446,6 @@ function run(S,dt){while(dt>1e-9){const d=Math.min(dt,1/600);step(S,d);dt-=d}}
 // ---- saving. Never change what an old save means: raise SAVE_V and convert here.
 const pack=S=>JSON.stringify(S,(k,v)=>k[0]=='_'?undefined:v);
 function unpack(txt){const S=typeof txt=='string'?JSON.parse(txt):JSON.parse(JSON.stringify(txt));if(!S||!S.T||!S.p||!Array.isArray(S.b))throw Error('not a save');const base=newGame(S.seed||1);for(const k in base)if(!(k in S)&&k[0]!='_')S[k]=base[k];for(const k of ['p','stat','year'])for(const q in base[k])if(!(q in S[k]))S[k][q]=base[k][q];for(const r of S.r)if(!r.s&&r.auto==null){r.auto=true;if(r.mode!='n')r.from=0}for(const n in S.away)for(const r of S.away[n].r)if(!r.s&&r.auto==null)r.auto=true;oldGoals(S);S.v=Math.max(S.v||1,SAVE_V);return S}
-const G={SHED,fits,inside,shedOf,cantStow,stow,putBack,better,swap,spent,packUp,CELL,FILLS,EMPTY,empties,charged,held,canPour,pour,fillAt,W,C,R,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,studyCost,PLACES,rad,here,visit,anyB,high,sunOn,launch,kit,holdL,newMoon,HARD,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,GO,ENDS,SIGNAL,goalsNow,wall,SONAR2,planSonar,betterSonar,sees,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,unmake,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
+const G={FUEL,FUELS,SHIP,planPiece,fitPiece,madeOf,spareIce,lake,fuelFor,isShip,SHED,fits,inside,shedOf,cantStow,stow,putBack,better,swap,spent,packUp,CELL,FILLS,EMPTY,empties,charged,held,canPour,pour,fillAt,W,C,R,YEAR,topL,canStudy,startStudy,planStudy,studyShop,STUDY,STUDYMIN,studyCost,PLACES,rad,here,visit,anyB,high,sunOn,launch,kit,holdL,newMoon,HARD,RES,PARTS,BUILD,TOOLS,BAY,STAGE,OWN,HUB,GOALS,GO,ENDS,SIGNAL,goalsNow,wall,SONAR2,planSonar,betterSonar,sees,I,D,newGame,run,step,sun,isDay,untilFlip,cap,has,known,virt,missing,order,canMake,short,make,unmake,plan,unplan,planReady,planCost,canPay,nets,netOf,stored,room,reachOf,slots,holds,uses,baySpeed,burn,outlook,at,canPlace,canMove,move,kind,hauling,planFix,REPAIR,seenPart,roomFor,digs,dst,hole,ICE,farOre,ping,seams,TOOLKEY,oreNear,mostNear,place,upgrade,takeDown,tool,startBay,switchBody,carry,maxCh,sum,wearAt,stat,dist,stores,near,pack,unpack,cnt,look};
 if(typeof module!='undefined')module.exports=G;else root.G=G;
 })(this);

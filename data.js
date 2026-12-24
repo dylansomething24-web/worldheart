@@ -52,6 +52,7 @@ Circuit board|2|Workshop|2 Chip, 1 Wafer, 2 Wire|1|A bigger brain.
 Sensor|2|Workshop|1 Circuit board, 2 Quartz|1|Lets a machine see or listen.
 Oxygen tank|2|Workshop|4 Ice, 1 Pipe|1|Air, saved for later.
 Water tank|2|Workshop|3 Ice, 1 Aluminum bar|1|Melted ice, ready to use.
+Rocket fuel|2|Fuel maker|2 Ice|1|Ice split apart with a lot of power. It gets a ship off the ground.
 Lithium cell|3|Workshop|2 Lithium, 1 Battery, 1 Aluminum bar|1|A battery that holds much more.
 Magnet|3|Workshop|2 Nickel ore, 2 Iron bar, 3 Wire|1|Strong enough to lift a machine.
 Cold magnet|3|Factory|2 Magnet, 3 Helium, 1 Pipe|1|A magnet kept so cold it wastes nothing.
@@ -74,6 +75,7 @@ Workbench|1|Hands|6 Brick|1|A stone table. You make your first parts here, one a
 Sun forge|1|Hands|6 Brick, 4 Copper ore|1|There's no air to burn anything, so polished copper mirrors melt your ore with sunlight.|Melts:12:bars a minute;Holds:20:ore
 Smelter|2|Workbench|10 Brick, 4 Frame, 2 Motor, 2 Battery|1|Runs on batteries, day or night, and mixes metals.|Melts:30:bars a minute;Holds:120:ore
 Workshop|1|Workbench|3 Frame, 2 Motor, 2 Chip, 6 Brick|1|Makes parts by itself. Tell it what to make and how many.|Makes:20:parts a minute;Holds:50:parts
+Fuel maker|2|Workshop|4 Steel bar, 3 Pump, 2 Pipe, 1 Battery|1|Splits ice into rocket fuel. It's always hungry for power.|Makes:4:fuel a minute
 Factory|3|Workshop|6 Steel bar, 4 Motor, 2 Circuit board, 2 Pump|1|Big, loud and fast. Makes the harder parts.|Makes:40:parts a minute;Holds:150:parts
 Mind forge|4|Factory|6 Living plate, 4 Processor, 2 Resonator, 2 Frostfire core|1|Makes parts that shouldn't be possible.|Makes:2:parts a minute;Holds:40:parts`,
 Mining:`
@@ -118,6 +120,8 @@ Cart|1|Robot bay|2 Frame, 1 Motor, 4 Gear, 2 Battery|1|Four wheels and a flat be
 Truck|2|Workshop|4 Steel bar, 2 Motor, 4 Bearing, 1 Circuit board, 2 Battery|1|Carries real weight over rough ground.|Carries:150:items;Range:150:tiles
 Hover truck|4|Factory|4 Living plate, 4 Cold magnet, 1 Processor, 2 Lithium cell|1|Floats over canyons that stop wheels.|Carries:300:items;Range:500:tiles
 Lander|2|Workshop|6 Aluminum bar, 4 Steel bar, 2 Oxygen tank, 2 Circuit board, 6 Battery|1|Your first ride off the planet. Gets you to the moon and back.|Carries:100:items;Trips:1:a charge
+Launch pad|2|Workshop|10 Brick, 8 Steel bar, 4 Frame|1|Where a spaceship goes together, one piece at a time.
+Spaceship|2|Launch pad|24 Titanium bar, 6 Frame, 4 Pump, 6 Pipe, 4 Oxygen tank, 6 Glass, 4 Circuit board, 2 Sensor|1|Your first way to another planet. Leaving the moon takes half the fuel.|Carries:400:items
 Cargo ship|3|Factory|8 Titanium bar, 4 Heat shell, 6 Fuel can, 2 Processor|1|Moves materials between planets. Buildings and robots stay behind.|Carries:1000:items
 Star ship|5|Mind forge|8 Living plate, 4 Storm bottle, 4 Thinking core, 4 Star glass|1|Leaves the solar system.|Carries:5000:items`,
 Healing:`
@@ -185,9 +189,9 @@ for(const c in DATA)parse(DATA[c],c);parse(CORES,'Planet cores');parse(BODIES,'Y
 const BUILD_X=[1,1,1,4,10,10,10],CORE_X=[1,1,1,20,5,5];
 for(const n in ITEMS){const it=ITEMS[n];if(['Resources','Parts'].includes(it.cat)||n=='Seed pod'||n=='Mining bomb'||n=='Compost pile')continue;const x=(it.cat=='Planet cores'?CORE_X:BUILD_X)[it.stage];it.rec=it.rec.map(([a,q])=>[a,['Resources','Parts'].includes(ITEMS[a].cat)&&a!='Core ember'?q*x:q])}
 // Charge a minute while working. It grows half as fast as output, so upgrades also save power.
-const USES={Smelter:4,Workshop:3,Factory:10,'Mind forge':40,Miner:4,'Ice cutter':2,'Deep miner':8,'Gas skimmer':10,'Metal garden':8,'Resource funnel':40,'Robot bay':5,Hauler:1,Operator:1,Scout:1,Builder:1,'Repair robot':2,Gardener:1,Foreman:5,'Air machine':20,'Water maker':10,'Soil spreader':6,'Planet feeder':10,'Open farm':2,Greenhouse:5,Sonar:1,'Weather station':1,'Planet link':5,'Life scanner':2,'Storm shield':20};
+const USES={'Fuel maker':20,Smelter:4,Workshop:3,Factory:10,'Mind forge':40,Miner:4,'Ice cutter':2,'Deep miner':8,'Gas skimmer':10,'Metal garden':8,'Resource funnel':40,'Robot bay':5,Hauler:1,Operator:1,Scout:1,Builder:1,'Repair robot':2,Gardener:1,Foreman:5,'Air machine':20,'Water maker':10,'Soil spreader':6,'Planet feeder':10,'Open farm':2,Greenhouse:5,Sonar:1,'Weather station':1,'Planet link':5,'Life scanner':2,'Storm shield':20};
 for(const n in USES)ITEMS[n].stats.push(['Uses',USES[n],'charge a minute']);
-const NOLEVEL=new Set(['Resources','Parts','Planet cores','Your bodies','Relighting a star']),SINGLE=new Set(['Mining bomb','Seed pod']);
+const NOLEVEL=new Set(['Resources','Parts','Planet cores','Your bodies','Relighting a star']),SINGLE=new Set(['Launch pad','Mining bomb','Seed pod']);
 const hasLevels=n=>!NOLEVEL.has(ITEMS[n].cat)&&!SINGLE.has(n);
 const costAt=(n,l)=>{const it=ITEMS[n];if(l==1)return it.rec.map(x=>[...x]);const out=it.rec.map(([a,q])=>[a,q*COST_X[l-1]]);if(l>=4){const u=(it.stage>=4?UPS.late:UPS[it.cat])||[];const p=u[l>=10?2:l>=7?1:0],e=out.find(x=>x[0]==p);if(p)e?e[1]+=TIER_N[l-1]:out.push([p,TIER_N[l-1]])}return out};
 const nice=v=>v>=100?Math.round(v/10)*10:v>=10?Math.round(v):Math.round(v*10)/10;
